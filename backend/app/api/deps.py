@@ -18,6 +18,7 @@ import jwt
 from fastapi import Depends, Header, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.config import settings
 from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.logging import bind_context
 from app.core.security import decode_token, parse_api_key_prefix, verify_api_key
@@ -187,6 +188,61 @@ def require_scope(*codes: str):  # noqa: ANN201
     async def _dep(principal: ApiPrincipal = Depends(get_api_principal)) -> ApiPrincipal:
         principal.require(*codes)
         return principal
+
+    return _dep
+
+
+# ---------------------------------------------------------------------------- unified org context
+@dataclass
+class OrgContext:
+    """Org-scoped caller — either a dashboard user (JWT) or a machine (API key)."""
+
+    org_id: uuid.UUID
+    permissions: frozenset[str]
+    actor_user_id: uuid.UUID | None
+    api_key_id: uuid.UUID | None
+
+    def require(self, *codes: str) -> None:
+        missing = [c for c in codes if c not in self.permissions]
+        if missing:
+            raise PermissionDeniedError(f"Missing permission/scope: {', '.join(missing)}")
+
+
+async def get_org_context(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    uow: UnitOfWork = Depends(get_uow),
+    x_org_id: str | None = Header(default=None, alias="X-Org-Id"),
+) -> OrgContext:
+    """Accept an API key *or* a JWT and normalize to an org-scoped context.
+
+    The token shape disambiguates: API keys start with the configured key prefix.
+    """
+    if credentials is None or not credentials.credentials:
+        raise AuthenticationError("Authentication required")
+
+    if credentials.credentials.startswith(settings.api_key_prefix):
+        principal = await get_api_principal(request, credentials, uow)
+        return OrgContext(
+            org_id=principal.org_id, permissions=principal.scopes, actor_user_id=None,
+            api_key_id=principal.api_key.id,
+        )
+
+    user = await get_current_user(request, credentials, uow, x_org_id)
+    if user.org_id is None:
+        raise PermissionDeniedError("An organization context is required (set the X-Org-Id header)")
+    permissions = frozenset(ALL_PERMISSIONS) if user.is_superadmin else user.permissions
+    return OrgContext(
+        org_id=user.org_id, permissions=permissions, actor_user_id=user.user_id, api_key_id=None
+    )
+
+
+def require_any(*codes: str):  # noqa: ANN201
+    """Dependency factory: require permission/scope ``codes`` from either auth scheme."""
+
+    async def _dep(ctx: OrgContext = Depends(get_org_context)) -> OrgContext:
+        ctx.require(*codes)
+        return ctx
 
     return _dep
 

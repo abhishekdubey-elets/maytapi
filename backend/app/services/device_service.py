@@ -1,0 +1,160 @@
+"""Device / WhatsApp session lifecycle service.
+
+Coordinates the durable ``Device``/``Session`` rows with the stateful bridge: create → QR → connected,
+reconnect, logout, delete, plus applying inbound bridge connection/QR events to the device row.
+"""
+
+from __future__ import annotations
+
+import io
+import uuid
+
+import qrcode
+import qrcode.image.svg
+
+from app.core.errors import DeviceNotConnectedError, QuotaExceededError
+from app.core.logging import get_logger
+from app.db.uow import UnitOfWork
+from app.domain.enums import DeviceStatus, EventType, SessionState
+from app.infra.bridge import BridgeClient, get_bridge_client
+from app.models.device import Device, Session
+from app.schemas.device import QrResponse
+
+logger = get_logger("device")
+
+
+class DeviceService:
+    def __init__(self, uow: UnitOfWork, bridge: BridgeClient | None = None) -> None:
+        self.uow = uow
+        self.bridge = bridge or get_bridge_client()
+
+    async def create(self, *, organization_id: uuid.UUID, name: str, actor_user_id: uuid.UUID | None) -> Device:
+        await self._enforce_device_quota(organization_id)
+
+        device = Device(organization_id=organization_id, name=name, status=DeviceStatus.INITIALIZING)
+        self.uow.devices.add(device)
+        await self.uow.flush()
+        self.uow.sessions.add(Session(device_id=device.id, state=SessionState.PENDING))
+        self.uow.audit.record(
+            action="device.create", organization_id=organization_id, actor_user_id=actor_user_id,
+            target_type="device", target_id=str(device.id), metadata={"name": name},
+        )
+        await self.uow.commit()
+
+        # Ask the bridge to open a session. If it is momentarily unavailable the device persists and the
+        # user can retry via /qr or /reconnect.
+        try:
+            await self.bridge.create_session(device.id, organization_id)
+            device.status = DeviceStatus.QR
+            await self.uow.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("bridge_create_session_failed", device_id=str(device.id), error=str(exc))
+        return device
+
+    async def get_qr(self, device: Device) -> QrResponse:
+        """Fetch the current QR (or connection state) for a device from the bridge."""
+        if device.status == DeviceStatus.CONNECTED:
+            return QrResponse(device_id=device.id, status=device.status, message="Device already connected")
+        status = await self.bridge.get_session(device.id)
+        qr_svg = _qr_svg(status.qr) if status.qr else None
+        return QrResponse(
+            device_id=device.id,
+            status=status.status or device.status,
+            qr=status.qr,
+            qr_svg=qr_svg,
+            expires_in=60 if status.qr else None,
+        )
+
+    async def reconnect(self, device: Device) -> None:
+        await self.bridge.reconnect(device.id)
+        device.status = DeviceStatus.INITIALIZING
+        self.uow.audit.record(
+            action="device.reconnect", organization_id=device.organization_id,
+            target_type="device", target_id=str(device.id),
+        )
+        await self.uow.commit()
+
+    async def logout(self, device: Device) -> None:
+        try:
+            await self.bridge.logout(device.id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("bridge_logout_failed", device_id=str(device.id), error=str(exc))
+        device.status = DeviceStatus.DISCONNECTED
+        if device.session:
+            device.session.state = SessionState.REVOKED
+        self.uow.audit.record(
+            action="device.logout", organization_id=device.organization_id,
+            target_type="device", target_id=str(device.id),
+        )
+        await self.uow.commit()
+
+    async def delete(self, device: Device) -> None:
+        from datetime import UTC, datetime
+
+        try:
+            await self.bridge.delete_session(device.id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("bridge_delete_failed", device_id=str(device.id), error=str(exc))
+        device.deleted_at = datetime.now(UTC)
+        device.status = DeviceStatus.DISCONNECTED
+        self.uow.audit.record(
+            action="device.delete", organization_id=device.organization_id,
+            target_type="device", target_id=str(device.id),
+        )
+        await self.uow.commit()
+
+    # ------------------------------------------------------------------ event application
+    async def apply_connection_update(
+        self, device: Device, *, status: str, phone: str | None, wa_jid: str | None, meta: dict | None
+    ) -> None:
+        """Apply a bridge ``connection.update`` event to the device row."""
+        from datetime import UTC, datetime
+
+        mapping = {
+            "connected": DeviceStatus.CONNECTED,
+            "disconnected": DeviceStatus.DISCONNECTED,
+            "banned": DeviceStatus.BANNED,
+            "qr": DeviceStatus.QR,
+        }
+        device.status = mapping.get(status, device.status)
+        device.last_seen_at = datetime.now(UTC)
+        if phone:
+            device.phone_number = phone.lstrip("+")
+        if wa_jid:
+            device.wa_jid = wa_jid
+        if meta:
+            device.meta = {**device.meta, **meta}
+        if device.session and device.status == DeviceStatus.CONNECTED:
+            device.session.state = SessionState.ACTIVE
+            device.session.last_heartbeat_at = datetime.now(UTC)
+
+    async def heartbeat(self, device: Device) -> None:
+        from datetime import UTC, datetime
+
+        device.last_seen_at = datetime.now(UTC)
+        if device.session:
+            device.session.last_heartbeat_at = datetime.now(UTC)
+
+    # ------------------------------------------------------------------ internals
+    async def _enforce_device_quota(self, organization_id: uuid.UUID) -> None:
+        sub = await self.uow.subscriptions.get_for_org(organization_id)
+        if sub is None:
+            return
+        active = await self.uow.devices.count_active(organization_id)
+        if active >= sub.plan.max_devices:
+            raise QuotaExceededError(
+                f"Device limit reached ({sub.plan.max_devices}). Upgrade your plan.",
+                code="device_limit",
+                details={"limit": sub.plan.max_devices, "current": active},
+            )
+
+
+def _qr_svg(data: str) -> str:
+    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgImage, box_size=8, border=2)
+    buf = io.BytesIO()
+    img.save(buf)
+    return buf.getvalue().decode()
+
+
+# Convenience for callers/tests that want the connection event type constant.
+CONNECTION_EVENT = EventType.CONNECTION_UPDATE

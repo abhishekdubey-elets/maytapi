@@ -20,6 +20,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import __version__
+from app.api.internal import router as internal_router
 from app.api.v1.router import api_router
 from app.api.v1.routes import health
 from app.core.config import settings
@@ -113,6 +114,7 @@ def create_app() -> FastAPI:
 
     # --- Routes ---
     app.include_router(health.router)  # /health, /health/ready, /version at root
+    app.include_router(internal_router)  # /internal/bridge/* (bridge → control plane)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
     if settings.prometheus_enabled:

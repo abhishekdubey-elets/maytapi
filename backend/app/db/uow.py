@@ -16,6 +16,10 @@ from app.db.session import SessionFactory
 from app.repositories.api_keys import ApiKeyRepository
 from app.repositories.audit import AuditRepository
 from app.repositories.billing import InvoiceRepository, PlanRepository, SubscriptionRepository
+from app.repositories.bulk import BulkJobItemRepository, BulkJobRepository
+from app.repositories.devices import DeviceRepository, SessionRepository
+from app.repositories.messages import MediaRepository, MessageRepository
+from app.repositories.notifications import NotificationRepository
 from app.repositories.organizations import (
     InvitationRepository,
     MembershipRepository,
@@ -25,6 +29,11 @@ from app.repositories.organizations import (
 )
 from app.repositories.usage import UsageRepository
 from app.repositories.users import MfaRepository, RefreshTokenRepository, UserRepository
+from app.repositories.webhooks import (
+    EventRepository,
+    WebhookDeliveryRepository,
+    WebhookEndpointRepository,
+)
 
 
 class UnitOfWork:
@@ -122,3 +131,43 @@ class UnitOfWork:
     @property
     def audit(self) -> AuditRepository:
         return self._repo("audit", AuditRepository)
+
+    @property
+    def devices(self) -> DeviceRepository:
+        return self._repo("devices", DeviceRepository)
+
+    @property
+    def sessions(self) -> SessionRepository:
+        return self._repo("sessions", SessionRepository)
+
+    @property
+    def messages(self) -> MessageRepository:
+        return self._repo("messages", MessageRepository)
+
+    @property
+    def media(self) -> MediaRepository:
+        return self._repo("media", MediaRepository)
+
+    @property
+    def webhook_endpoints(self) -> WebhookEndpointRepository:
+        return self._repo("webhook_endpoints", WebhookEndpointRepository)
+
+    @property
+    def events(self) -> EventRepository:
+        return self._repo("events", EventRepository)
+
+    @property
+    def webhook_deliveries(self) -> WebhookDeliveryRepository:
+        return self._repo("webhook_deliveries", WebhookDeliveryRepository)
+
+    @property
+    def bulk_jobs(self) -> BulkJobRepository:
+        return self._repo("bulk_jobs", BulkJobRepository)
+
+    @property
+    def bulk_items(self) -> BulkJobItemRepository:
+        return self._repo("bulk_items", BulkJobItemRepository)
+
+    @property
+    def notifications(self) -> NotificationRepository:
+        return self._repo("notifications", NotificationRepository)

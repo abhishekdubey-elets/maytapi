@@ -26,19 +26,28 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
 - ✅ Auth service: register→org+trial, login, 2FA (TOTP+recovery), rotating refresh, email verify,
      password reset (`app/services/auth_service.py`)
 - ✅ RBAC + API-key dependencies (`app/api/deps.py`); bootstrap seed (`app/services/bootstrap.py`)
-- ✅ Routers: **health** (`/health`, `/health/ready`, `/version`, `/metrics`) + **auth** (13 endpoints)
 - ✅ App factory: request-id, CORS, trusted-host, gzip, security headers, Prometheus, Sentry (`app/main.py`)
 - ✅ Alembic async env + seed + OpenAPI-export scripts
-- ⏳ **Next:** org/member/apikey/device/message/media/webhook/bulk/analytics/billing routers +
-     their services, the bridge client, and the Alembic baseline migration
-- ℹ️ All modules byte-compile; runtime boot requires `pip install` + Postgres/Redis (via `make up`)
+- ✅ All remaining repositories (devices, messages, webhooks, bulk, notifications) + keyset pagination
+- ✅ Services: **device/session manager**, **message** (send*/idempotency/quota/media), **webhook** fan-out,
+     **api-key**, **organization/members/invitations**, **event-ingest**
+- ✅ Infra: **bridge client** (protocol command side), **storage** (S3/R2/MinIO + local), **email** (SMTP)
+- ✅ Routers: health, auth, **organizations+invitations**, **api-keys**, **devices** (QR lifecycle),
+     **messages** (all `send*` + list/get/delete), **media** (upload/download), **webhooks**,
+     **realtime WS**, and the internal **bridge-events** ingest endpoint
+- ✅ Unified auth: every product route accepts a dashboard **JWT or an API key** (`get_org_context`)
+- ⏳ **Remaining in Phase 2:** bulk/analytics/usage/billing/admin routers + Alembic baseline migration
+- ℹ️ Verified: full byte-compile + every `uow.<repo>` resolves + RBAC self-consistency. Live boot needs
+     `pip install` + Postgres/Redis (via Docker).
+
+## Phase 4 — Workers + bridge (started early — the webhook/bulk pipeline needs it)
+- ✅ Celery app with per-queue routing + beat schedule (`app/workers/celery_app.py`)
+- ✅ Tasks: **webhook delivery** (signed POST, exp-backoff, DLQ, auto-disable), **bulk** (rate-limited,
+     pause/resume/cancel, self-continuation), **stale-device reaper**, **usage rollup**, **email queue**
+- ⏳ The Node/Baileys **bridge service** implementation (`bridge/`) — protocol + Python client done, Node app pending
 
 ## Phase 3 — Frontend dashboard
 - ⏳ Next.js app, auth flow, device QR, message console, analytics, billing
-
-## Phase 4 — Workers + bridge
-- 🚧 Celery app + task modules (webhooks, bulk, media, usage, email)
-- ⏳ Node/Baileys bridge service implementation
 
 ## Phase 5 — Billing
 - ⏳ Stripe gateway, plans sync, checkout, portal, usage metering, invoice webhooks
