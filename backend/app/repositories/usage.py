@@ -15,9 +15,7 @@ from app.repositories.base import SQLAlchemyRepository
 class UsageRepository(SQLAlchemyRepository[UsageRecord]):
     model = UsageRecord
 
-    async def increment(
-        self, *, organization_id: uuid.UUID, day: date, metric: str, amount: int = 1
-    ) -> None:
+    async def increment(self, *, organization_id: uuid.UUID, day: date, metric: str, amount: int = 1) -> None:
         """Atomically add ``amount`` to a (org, day, metric) counter (INSERT ... ON CONFLICT DO UPDATE)."""
         stmt = (
             pg_insert(UsageRecord)

@@ -58,7 +58,7 @@ async def ws_devices(
                 await websocket.send_text(data if isinstance(data, str) else data.decode())
     except WebSocketDisconnect:
         pass
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("ws_error", error=str(exc))
     finally:
         await pubsub.unsubscribe(channel)

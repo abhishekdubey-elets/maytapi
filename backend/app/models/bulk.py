@@ -37,9 +37,7 @@ class BulkJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    items: Mapped[list[BulkJobItem]] = relationship(
-        back_populates="job", cascade="all, delete-orphan"
-    )
+    items: Mapped[list[BulkJobItem]] = relationship(back_populates="job", cascade="all, delete-orphan")
 
     @property
     def progress_pct(self) -> float:

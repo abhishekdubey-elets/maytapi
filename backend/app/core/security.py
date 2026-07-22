@@ -37,7 +37,7 @@ def verify_password(password: str, hashed: str) -> bool:
     """Constant-time verify a password against its Argon2 hash."""
     try:
         return _ph.verify(hashed, password)
-    except (VerifyMismatchError, InvalidHashError, Exception):  # noqa: BLE001
+    except (VerifyMismatchError, InvalidHashError, Exception):
         return False
 
 
@@ -84,7 +84,7 @@ def parse_api_key_prefix(secret: str) -> str | None:
 def verify_api_key(secret: str, key_hash: str) -> bool:
     try:
         return _ph.verify(key_hash, secret)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 

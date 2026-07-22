@@ -20,9 +20,7 @@ class WebhookEndpointRepository(OrgScopedRepository[WebhookEndpoint]):
         stmt = select(WebhookEndpoint).where(WebhookEndpoint.organization_id == organization_id)
         return list(await self._all(stmt.order_by(WebhookEndpoint.created_at.desc())))
 
-    async def active_for_event(
-        self, organization_id: uuid.UUID, event_type: str
-    ) -> list[WebhookEndpoint]:
+    async def active_for_event(self, organization_id: uuid.UUID, event_type: str) -> list[WebhookEndpoint]:
         stmt = select(WebhookEndpoint).where(
             WebhookEndpoint.organization_id == organization_id,
             WebhookEndpoint.is_active.is_(True),
@@ -31,9 +29,7 @@ class WebhookEndpointRepository(OrgScopedRepository[WebhookEndpoint]):
         return [e for e in endpoints if e.subscribes_to(event_type)]
 
     async def count_for_org(self, organization_id: uuid.UUID) -> int:
-        return await self._count(
-            select(WebhookEndpoint).where(WebhookEndpoint.organization_id == organization_id)
-        )
+        return await self._count(select(WebhookEndpoint).where(WebhookEndpoint.organization_id == organization_id))
 
 
 class EventRepository(OrgScopedRepository[Event]):
@@ -41,10 +37,7 @@ class EventRepository(OrgScopedRepository[Event]):
 
     async def list_for_org(self, organization_id: uuid.UUID, *, limit: int = 100) -> list[Event]:
         stmt = (
-            select(Event)
-            .where(Event.organization_id == organization_id)
-            .order_by(Event.created_at.desc())
-            .limit(limit)
+            select(Event).where(Event.organization_id == organization_id).order_by(Event.created_at.desc()).limit(limit)
         )
         return list(await self._all(stmt))
 
@@ -57,9 +50,7 @@ class WebhookDeliveryRepository(OrgScopedRepository[WebhookDelivery]):
         stmt = (
             select(WebhookDelivery)
             .where(
-                WebhookDelivery.status.in_(
-                    [WebhookDeliveryStatus.PENDING, WebhookDeliveryStatus.FAILED]
-                ),
+                WebhookDelivery.status.in_([WebhookDeliveryStatus.PENDING, WebhookDeliveryStatus.FAILED]),
                 or_(WebhookDelivery.next_retry_at.is_(None), WebhookDelivery.next_retry_at <= now),
             )
             .order_by(WebhookDelivery.next_retry_at.asc().nullsfirst())

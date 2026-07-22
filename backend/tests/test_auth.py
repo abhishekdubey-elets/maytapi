@@ -28,17 +28,13 @@ async def test_duplicate_email_conflicts(client: httpx.AsyncClient, registered: 
 
 
 async def test_login_wrong_password(client: httpx.AsyncClient, registered: dict) -> None:
-    resp = await client.post(
-        "/api/v1/auth/login", json={"email": registered["email"], "password": "nope"}
-    )
+    resp = await client.post("/api/v1/auth/login", json={"email": registered["email"], "password": "nope"})
     assert resp.status_code == 401
     assert resp.json()["error"]["code"] == "invalid_credentials"
 
 
 async def test_login_success(client: httpx.AsyncClient, registered: dict) -> None:
-    resp = await client.post(
-        "/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"}
-    )
+    resp = await client.post("/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"})
     assert resp.status_code == 200
     assert resp.json()["access_token"]
 

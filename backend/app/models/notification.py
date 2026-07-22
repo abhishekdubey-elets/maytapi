@@ -26,7 +26,5 @@ class Notification(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     channel: Mapped[str] = mapped_column(String(20), nullable=False, default="email")
     template: Mapped[str] = mapped_column(String(80), nullable=False)
     context: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    status: Mapped[NotificationStatus] = mapped_column(
-        String(20), nullable=False, default=NotificationStatus.QUEUED
-    )
+    status: Mapped[NotificationStatus] = mapped_column(String(20), nullable=False, default=NotificationStatus.QUEUED)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

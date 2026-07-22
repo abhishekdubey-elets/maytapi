@@ -49,7 +49,12 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
 - ✅ Celery app with per-queue routing + beat schedule (`app/workers/celery_app.py`)
 - ✅ Tasks: **webhook delivery** (signed POST, exp-backoff, DLQ, auto-disable), **bulk** (rate-limited,
      pause/resume/cancel, self-continuation), **stale-device reaper**, **usage rollup**, **email queue**
-- ⏳ The Node/Baileys **bridge service** implementation (`bridge/`) — protocol + Python client done, Node app pending
+- ✅ The Node/Baileys **bridge service** (`bridge/`): session lifecycle, QR, reconnect, heartbeat, send
+     (all 10 message types), inbound + receipts, **encrypted auth-state persistence** (AES-256-GCM),
+     inbound-media round-trip to the control plane. All 7 modules pass `node --check`.
+- ✅ Control-plane bridge endpoints: `/internal/bridge/{events,heartbeat,media}`
+
+**Phase 4 workers + bridge is complete.** Full WhatsApp runtime verification happens under Docker/CI.
 
 ## Phase 3 — Frontend dashboard
 - ⏳ Next.js app, auth flow, device QR, message console, analytics, billing
@@ -73,5 +78,8 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
      messages+idempotency, webhooks+fan-out, tenant isolation — **32 passing**
 - ⏳ Coverage gate, load tests (k6/Locust), worker task tests, frontend tests
 
-## Phase 10 — Production hardening
-- ⏳ security headers, secrets manager, backups, autoscaling, chaos/runbooks
+## Phase 10 — Production hardening + CI/CD
+- ✅ **GitHub Actions CI** (`.github/workflows/ci.yml`): backend lint (ruff) + format check + pytest with a
+     Postgres service + coverage; bridge syntax; Docker image builds for backend + bridge
+- ✅ Security headers, request-id correlation, Argon2/JWT/HMAC, envelope encryption (in Phase 2)
+- ⏳ Secrets manager, backups, autoscaling, chaos/runbooks, mypy gate

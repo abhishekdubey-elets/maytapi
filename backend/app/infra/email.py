@@ -6,9 +6,9 @@ Rich HTML templates land in Phase 7; this provides real, working delivery for th
 from __future__ import annotations
 
 from dataclasses import dataclass
+from email.message import EmailMessage
 
 import aiosmtplib
-from email.message import EmailMessage
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -37,9 +37,7 @@ def render(template: str, context: dict) -> RenderedEmail:
             return RenderedEmail("Reset your password", f"Reset your password: {link}")
         case "team_invitation":
             link = f"{dash}/invite/accept?token={context.get('token', '')}"
-            return RenderedEmail(
-                "You've been invited to a team", f"Join the team on OpenMaytapi: {link}"
-            )
+            return RenderedEmail("You've been invited to a team", f"Join the team on OpenMaytapi: {link}")
         case "payment_failed":
             return RenderedEmail("Payment failed", f"Your last payment failed. Update billing at {dash}/billing")
         case "invoice":

@@ -17,15 +17,11 @@ class MessageRepository(OrgScopedRepository[Message]):
     model = Message
 
     async def get_by_client_ref(self, organization_id: uuid.UUID, client_ref: str) -> Message | None:
-        stmt = select(Message).where(
-            Message.organization_id == organization_id, Message.client_ref == client_ref
-        )
+        stmt = select(Message).where(Message.organization_id == organization_id, Message.client_ref == client_ref)
         return await self._one(stmt)
 
     async def get_by_wa_id(self, device_id: uuid.UUID, wa_message_id: str) -> Message | None:
-        stmt = select(Message).where(
-            Message.device_id == device_id, Message.wa_message_id == wa_message_id
-        )
+        stmt = select(Message).where(Message.device_id == device_id, Message.wa_message_id == wa_message_id)
         return await self._one(stmt)
 
     async def paginate(
@@ -68,7 +64,5 @@ class MediaRepository(OrgScopedRepository[Media]):
     model = Media
 
     async def get_by_sha256(self, organization_id: uuid.UUID, sha256: str) -> Media | None:
-        stmt = select(Media).where(
-            Media.organization_id == organization_id, Media.sha256 == sha256
-        )
+        stmt = select(Media).where(Media.organization_id == organization_id, Media.sha256 == sha256)
         return await self._one(stmt)

@@ -11,8 +11,7 @@ from app.core.security import generate_opaque_token, hash_token
 from app.db.uow import UnitOfWork
 from app.domain.enums import InvitationStatus, MembershipStatus, SystemRole
 from app.models.organization import Invitation, Membership, Organization
-from app.schemas.organization import OrganizationUpdate
-from app.schemas.organization import MemberPublic
+from app.schemas.organization import MemberPublic, OrganizationUpdate
 
 
 class OrganizationService:
@@ -41,21 +40,29 @@ class OrganizationService:
         await self.uow.flush()
         self.uow.memberships.add(
             Membership(
-                organization_id=org.id, user_id=owner_user_id, role_id=owner_role.id,
+                organization_id=org.id,
+                user_id=owner_user_id,
+                role_id=owner_role.id,
                 status=MembershipStatus.ACTIVE,
             )
         )
         now = datetime.now(UTC)
         self.uow.subscriptions.add(
             Subscription(
-                organization_id=org.id, plan_id=free_plan.id, status=SubscriptionStatus.TRIALING,
-                trial_end=now + timedelta(days=14), current_period_start=now,
+                organization_id=org.id,
+                plan_id=free_plan.id,
+                status=SubscriptionStatus.TRIALING,
+                trial_end=now + timedelta(days=14),
+                current_period_start=now,
                 current_period_end=now + timedelta(days=30),
             )
         )
         self.uow.audit.record(
-            action="org.create", organization_id=org.id, actor_user_id=owner_user_id,
-            target_type="organization", target_id=str(org.id),
+            action="org.create",
+            organization_id=org.id,
+            actor_user_id=owner_user_id,
+            target_type="organization",
+            target_id=str(org.id),
         )
         await self.uow.flush()
         return org
@@ -76,8 +83,12 @@ class OrganizationService:
         memberships = await self.uow.memberships.list_for_org(org_id)
         return [
             MemberPublic(
-                user_id=m.user_id, email=m.user.email, full_name=m.user.full_name,
-                role=m.role.name, status=m.status, joined_at=m.created_at,
+                user_id=m.user_id,
+                email=m.user.email,
+                full_name=m.user.full_name,
+                role=m.role.name,
+                status=m.status,
+                joined_at=m.created_at,
             )
             for m in memberships
         ]
@@ -107,8 +118,11 @@ class OrganizationService:
             template="team_invitation", organization_id=organization_id, context={"email": email, "token": raw_token}
         )
         self.uow.audit.record(
-            action="member.invite", organization_id=organization_id, actor_user_id=actor_user_id,
-            target_type="invitation", metadata={"email": email, "role": role_name},
+            action="member.invite",
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            target_type="invitation",
+            metadata={"email": email, "role": role_name},
         )
         await self.uow.flush()
         return invitation, raw_token
@@ -135,7 +149,9 @@ class OrganizationService:
         self.uow.memberships.add(membership)
         invitation.status = InvitationStatus.ACCEPTED
         self.uow.audit.record(
-            action="member.join", organization_id=invitation.organization_id, actor_user_id=user_id,
+            action="member.join",
+            organization_id=invitation.organization_id,
+            actor_user_id=user_id,
             target_type="membership",
         )
         await self.uow.flush()
@@ -152,8 +168,10 @@ class OrganizationService:
         role = await self._resolve_role(organization_id, role_name)
         membership.role_id = role.id
         self.uow.audit.record(
-            action="member.role_change", organization_id=organization_id,
-            target_type="membership", metadata={"user_id": str(target_user_id), "role": role_name},
+            action="member.role_change",
+            organization_id=organization_id,
+            target_type="membership",
+            metadata={"user_id": str(target_user_id), "role": role_name},
         )
         return membership
 
@@ -165,15 +183,17 @@ class OrganizationService:
             await self._guard_last_owner(organization_id, target_user_id)
         membership.status = MembershipStatus.REVOKED
         self.uow.audit.record(
-            action="member.remove", organization_id=organization_id,
-            target_type="membership", metadata={"user_id": str(target_user_id)},
+            action="member.remove",
+            organization_id=organization_id,
+            target_type="membership",
+            metadata={"user_id": str(target_user_id)},
         )
 
-    async def list_roles(self, organization_id: uuid.UUID):  # noqa: ANN201
+    async def list_roles(self, organization_id: uuid.UUID):
         return await self.uow.roles.list_for_org(organization_id)
 
     # ------------------------------------------------------------------ internals
-    async def _resolve_role(self, organization_id: uuid.UUID, role_name: str):  # noqa: ANN202
+    async def _resolve_role(self, organization_id: uuid.UUID, role_name: str):
         role = await self.uow.roles.get_system_role(role_name)
         if role is None:
             for r in await self.uow.roles.list_for_org(organization_id):
@@ -185,7 +205,8 @@ class OrganizationService:
     async def _guard_last_owner(self, organization_id: uuid.UUID, excluding_user: uuid.UUID) -> None:
         members = await self.uow.memberships.list_for_org(organization_id)
         owners = [
-            m for m in members
+            m
+            for m in members
             if m.role.name == SystemRole.OWNER.value
             and m.status == MembershipStatus.ACTIVE
             and m.user_id != excluding_user

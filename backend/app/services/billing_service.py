@@ -32,7 +32,7 @@ class BillingService:
     def __init__(self, uow: UnitOfWork) -> None:
         self.uow = uow
 
-    def _stripe(self):  # noqa: ANN202
+    def _stripe(self):
         if not settings.stripe_secret_key:
             raise ValidationAppError("Billing is not configured", code="billing_disabled")
         import stripe
@@ -99,7 +99,7 @@ class BillingService:
             raise ValidationAppError("Stripe webhook secret not configured", code="webhook_unconfigured")
         try:
             return stripe.Webhook.construct_event(payload, signature, settings.stripe_webhook_secret)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValidationAppError("Invalid Stripe signature", code="signature_invalid") from exc
 
     async def handle_event(self, event: dict) -> None:
@@ -158,9 +158,7 @@ class BillingService:
         if existing is None:
             self.uow.invoices.add(invoice)
         if failed:
-            self.uow.notifications.enqueue(
-                template="payment_failed", organization_id=organization_id, context={}
-            )
+            self.uow.notifications.enqueue(template="payment_failed", organization_id=organization_id, context={})
 
 
 def _first_price_id(subscription_obj: dict) -> str | None:

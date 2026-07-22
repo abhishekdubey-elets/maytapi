@@ -15,28 +15,24 @@ import uuid
 # --- Environment MUST be set before importing app modules ---------------------------------------
 os.environ.setdefault("OPENMAYTAPI_ENV", "test")
 os.environ.setdefault("OPENMAYTAPI_SECRET_KEY", "test-secret-key-please-change-1234567890")
-os.environ.setdefault(
-    "OPENMAYTAPI_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"0" * 32).decode()
-)
-os.environ.setdefault(
-    "OPENMAYTAPI_DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5544/omtest"
-)
+os.environ.setdefault("OPENMAYTAPI_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"0" * 32).decode())
+os.environ.setdefault("OPENMAYTAPI_DATABASE_URL", "postgresql+asyncpg://test:test@127.0.0.1:5544/omtest")
 os.environ.setdefault("OPENMAYTAPI_STORAGE_BACKEND", "local")
 os.environ.setdefault("OPENMAYTAPI_LOCAL_STORAGE_DIR", os.path.join(os.getcwd(), ".pytest-media"))
 os.environ.setdefault("OPENMAYTAPI_BRIDGE_INTERNAL_TOKEN", "test-bridge-token")
 os.environ.setdefault("OPENMAYTAPI_PROMETHEUS_ENABLED", "false")
 
-import fakeredis.aioredis  # noqa: E402
-import httpx  # noqa: E402
-import pytest  # noqa: E402
+import app.infra.bridge.client as bridge_client_module
+import app.infra.redis as redis_module
+import fakeredis.aioredis
+import httpx
+import pytest
+from app.db.session import get_engine
+from app.db.uow import UnitOfWork
+from app.models import Base
+from app.services.bootstrap import bootstrap_all
 
-import app.infra.bridge.client as bridge_client_module  # noqa: E402
-import app.infra.redis as redis_module  # noqa: E402
-from app.db.session import get_engine  # noqa: E402
-from app.db.uow import UnitOfWork  # noqa: E402
-from app.models import Base  # noqa: E402
-from app.services.bootstrap import bootstrap_all  # noqa: E402
-from tests.fakes import FakeBridge  # noqa: E402
+from tests.fakes import FakeBridge
 
 BRIDGE_TOKEN = "test-bridge-token"
 
@@ -72,7 +68,7 @@ def _database():
                     await conn.run_sync(Base.metadata.create_all)
                 last = None
                 break
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 last = exc
                 await asyncio.sleep(1)
         if last is not None:
@@ -125,9 +121,7 @@ async def registered(client: httpx.AsyncClient) -> dict:
 @pytest.fixture
 async def connected_device(client: httpx.AsyncClient, registered: dict, bridge: FakeBridge) -> dict:
     """Create a device and mark it CONNECTED via a bridge connection event."""
-    resp = await client.post(
-        "/api/v1/devices", json={"name": "Test Phone"}, headers=registered["headers"]
-    )
+    resp = await client.post("/api/v1/devices", json={"name": "Test Phone"}, headers=registered["headers"])
     assert resp.status_code == 201, resp.text
     device_id = resp.json()["id"]
 

@@ -50,9 +50,7 @@ class BridgeClient:
 
     # --- session lifecycle -------------------------------------------------
     async def create_session(self, device_id: uuid.UUID, org_id: uuid.UUID) -> dict:
-        return await self._request(
-            "POST", "/sessions", json={"device_id": str(device_id), "org_id": str(org_id)}
-        )
+        return await self._request("POST", "/sessions", json={"device_id": str(device_id), "org_id": str(org_id)})
 
     @retry(
         retry=retry_if_exception_type(BridgeUnavailableError),
@@ -75,15 +73,11 @@ class BridgeClient:
 
     # --- messaging ---------------------------------------------------------
     async def send(self, device_id: uuid.UUID, command: SendCommand) -> SendResult:
-        data = await self._request(
-            "POST", f"/sessions/{device_id}/send", json=command.model_dump(exclude_none=True)
-        )
+        data = await self._request("POST", f"/sessions/{device_id}/send", json=command.model_dump(exclude_none=True))
         return SendResult.model_validate(data)
 
     async def set_presence(self, device_id: uuid.UUID, to: str, state: str) -> dict:
-        return await self._request(
-            "POST", f"/sessions/{device_id}/presence", json={"to": to, "state": state}
-        )
+        return await self._request("POST", f"/sessions/{device_id}/presence", json={"to": to, "state": state})
 
     async def mark_read(self, device_id: uuid.UUID, chat_jid: str, message_ids: list[str]) -> dict:
         return await self._request(
@@ -97,7 +91,7 @@ class BridgeClient:
 def _safe_json(resp: httpx.Response) -> dict:
     try:
         return resp.json()
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {}
 
 

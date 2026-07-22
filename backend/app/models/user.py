@@ -33,12 +33,8 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     memberships: Mapped[list[Membership]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
-    refresh_tokens: Mapped[list[RefreshToken]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
-    )
-    mfa_credentials: Mapped[list[MfaCredential]] = relationship(
-        back_populates="user", cascade="all, delete-orphan"
-    )
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    mfa_credentials: Mapped[list[MfaCredential]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
     @property
     def has_mfa(self) -> bool:
@@ -62,7 +58,8 @@ class RefreshToken(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
     @property
     def is_active(self) -> bool:
-        from datetime import UTC, datetime as _dt
+        from datetime import UTC
+        from datetime import datetime as _dt
 
         return self.revoked_at is None and self.expires_at > _dt.now(UTC)
 

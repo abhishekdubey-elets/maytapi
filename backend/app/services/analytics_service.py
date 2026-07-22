@@ -44,9 +44,7 @@ class AnalyticsService:
             error_rate=0.0,
         )
 
-    async def timeseries(
-        self, organization_id: uuid.UUID, *, metric: str, days: int = 30
-    ) -> TimeseriesResponse:
+    async def timeseries(self, organization_id: uuid.UUID, *, metric: str, days: int = 30) -> TimeseriesResponse:
         end = date.today()
         start = end - timedelta(days=days - 1)
         records = await self.uow.usage.list_for_period(organization_id, start, end, metric)
@@ -61,16 +59,11 @@ class AnalyticsService:
         sub = await self.uow.subscriptions.get_for_org(organization_id)
         today = date.today()
         month_start = today.replace(day=1)
-        messages_used = await self.uow.usage.sum_metric(
-            organization_id, month_start, today, UsageMetric.MESSAGES_SENT
-        )
-        storage = await self.uow.usage.sum_metric(
-            organization_id, today, today, UsageMetric.STORAGE_BYTES
-        )
+        messages_used = await self.uow.usage.sum_metric(organization_id, month_start, today, UsageMetric.MESSAGES_SENT)
+        storage = await self.uow.usage.sum_metric(organization_id, today, today, UsageMetric.STORAGE_BYTES)
         devices = await self.uow.devices.count_active(organization_id)
         members = [
-            m for m in await self.uow.memberships.list_for_org(organization_id)
-            if m.status == MembershipStatus.ACTIVE
+            m for m in await self.uow.memberships.list_for_org(organization_id) if m.status == MembershipStatus.ACTIVE
         ]
         plan = sub.plan if sub else None
         return UsageResponse(

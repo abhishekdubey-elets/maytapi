@@ -39,9 +39,7 @@ class RefreshTokenRepository(SQLAlchemyRepository[RefreshToken]):
         return await self._one(stmt)
 
     async def list_active_for_user(self, user_id: uuid.UUID) -> list[RefreshToken]:
-        stmt = select(RefreshToken).where(
-            RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None)
-        )
+        stmt = select(RefreshToken).where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         return list(await self._all(stmt))
 
 
@@ -49,13 +47,9 @@ class MfaRepository(SQLAlchemyRepository[MfaCredential]):
     model = MfaCredential
 
     async def get_active_for_user(self, user_id: uuid.UUID) -> MfaCredential | None:
-        stmt = select(MfaCredential).where(
-            MfaCredential.user_id == user_id, MfaCredential.is_active.is_(True)
-        )
+        stmt = select(MfaCredential).where(MfaCredential.user_id == user_id, MfaCredential.is_active.is_(True))
         return await self._one(stmt)
 
     async def get_pending_for_user(self, user_id: uuid.UUID) -> MfaCredential | None:
-        stmt = select(MfaCredential).where(
-            MfaCredential.user_id == user_id, MfaCredential.is_active.is_(False)
-        )
+        stmt = select(MfaCredential).where(MfaCredential.user_id == user_id, MfaCredential.is_active.is_(False))
         return await self._one(stmt)

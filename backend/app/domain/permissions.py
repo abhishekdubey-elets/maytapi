@@ -80,21 +80,37 @@ ALL_PERMISSIONS: dict[str, str] = {
 }
 
 _READ_ONLY = {
-    Permission.ORG_READ, Permission.MEMBERS_READ, Permission.ROLES_READ, Permission.APIKEYS_READ,
-    Permission.DEVICES_READ, Permission.MESSAGES_READ, Permission.MEDIA_READ, Permission.WEBHOOKS_READ,
-    Permission.BULK_READ, Permission.ANALYTICS_READ, Permission.USAGE_READ, Permission.AUDIT_READ,
+    Permission.ORG_READ,
+    Permission.MEMBERS_READ,
+    Permission.ROLES_READ,
+    Permission.APIKEYS_READ,
+    Permission.DEVICES_READ,
+    Permission.MESSAGES_READ,
+    Permission.MEDIA_READ,
+    Permission.WEBHOOKS_READ,
+    Permission.BULK_READ,
+    Permission.ANALYTICS_READ,
+    Permission.USAGE_READ,
+    Permission.AUDIT_READ,
     Permission.BILLING_READ,
 }
 
 _DEVELOPER = _READ_ONLY | {
-    Permission.APIKEYS_WRITE, Permission.DEVICES_WRITE, Permission.MESSAGES_SEND,
-    Permission.MESSAGES_DELETE, Permission.MEDIA_WRITE, Permission.WEBHOOKS_WRITE,
+    Permission.APIKEYS_WRITE,
+    Permission.DEVICES_WRITE,
+    Permission.MESSAGES_SEND,
+    Permission.MESSAGES_DELETE,
+    Permission.MEDIA_WRITE,
+    Permission.WEBHOOKS_WRITE,
     Permission.BULK_WRITE,
 }
 
 _ADMIN = _DEVELOPER | {
-    Permission.ORG_WRITE, Permission.MEMBERS_INVITE, Permission.MEMBERS_WRITE,
-    Permission.ROLES_WRITE, Permission.BILLING_READ,
+    Permission.ORG_WRITE,
+    Permission.MEMBERS_INVITE,
+    Permission.MEMBERS_WRITE,
+    Permission.ROLES_WRITE,
+    Permission.BILLING_READ,
 }
 
 _OWNER = set(ALL_PERMISSIONS.keys())
@@ -109,10 +125,19 @@ ROLE_PERMISSIONS: dict[SystemRole, set[str]] = {
 
 # Scopes assignable to API keys (subset that makes sense for machine callers).
 API_KEY_SCOPES: set[str] = {
-    Permission.MESSAGES_SEND, Permission.MESSAGES_READ, Permission.MESSAGES_DELETE,
-    Permission.DEVICES_READ, Permission.DEVICES_WRITE, Permission.MEDIA_READ, Permission.MEDIA_WRITE,
-    Permission.WEBHOOKS_READ, Permission.WEBHOOKS_WRITE, Permission.BULK_READ, Permission.BULK_WRITE,
-    Permission.ANALYTICS_READ, Permission.USAGE_READ,
+    Permission.MESSAGES_SEND,
+    Permission.MESSAGES_READ,
+    Permission.MESSAGES_DELETE,
+    Permission.DEVICES_READ,
+    Permission.DEVICES_WRITE,
+    Permission.MEDIA_READ,
+    Permission.MEDIA_WRITE,
+    Permission.WEBHOOKS_READ,
+    Permission.WEBHOOKS_WRITE,
+    Permission.BULK_READ,
+    Permission.BULK_WRITE,
+    Permission.ANALYTICS_READ,
+    Permission.USAGE_READ,
 }
 
 

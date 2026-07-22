@@ -31,7 +31,7 @@ async def close_redis() -> None:
 async def ping() -> bool:
     try:
         return bool(await get_redis().ping())
-    except Exception:  # noqa: BLE001
+    except Exception:
         return False
 
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, status
 
 from app.api.deps import UserPrincipal, get_current_user, get_uow
-from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.uow import UnitOfWork
 from app.schemas.auth import (
@@ -40,8 +39,12 @@ async def register(req: RegisterRequest, request: Request, uow: UnitOfWork = Dep
     ip, ua = _ctx(request)
     service = AuthService(uow)
     tokens, verify_token = await service.register(
-        email=req.email, password=req.password, full_name=req.full_name,
-        organization_name=req.organization_name, ip=ip, user_agent=ua,
+        email=req.email,
+        password=req.password,
+        full_name=req.full_name,
+        organization_name=req.organization_name,
+        ip=ip,
+        user_agent=ua,
     )
     await uow.commit()
     # In production the verification email is sent by the email worker; here we log it for dev visibility.
@@ -105,9 +108,7 @@ async def reset_password(req: ResetPasswordRequest, uow: UnitOfWork = Depends(ge
 
 
 @router.get("/me", response_model=MeResponse)
-async def me(
-    principal: UserPrincipal = Depends(get_current_user), uow: UnitOfWork = Depends(get_uow)
-) -> MeResponse:
+async def me(principal: UserPrincipal = Depends(get_current_user), uow: UnitOfWork = Depends(get_uow)) -> MeResponse:
     return await AuthService(uow).build_me(principal.user)
 
 

@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Table, Column, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -40,9 +40,7 @@ class Organization(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     status: Mapped[OrgStatus] = mapped_column(String(20), nullable=False, default=OrgStatus.ACTIVE)
     settings: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
-    memberships: Mapped[list[Membership]] = relationship(
-        back_populates="organization", cascade="all, delete-orphan"
-    )
+    memberships: Mapped[list[Membership]] = relationship(back_populates="organization", cascade="all, delete-orphan")
     roles: Mapped[list[Role]] = relationship(back_populates="organization", cascade="all, delete-orphan")
 
 
@@ -78,9 +76,7 @@ class Role(Base, UUIDPrimaryKeyMixin, TimestampMixin):
 
 class Membership(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "membership"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),
-    )
+    __table_args__ = (UniqueConstraint("organization_id", "user_id", name="uq_membership_org_user"),)
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), nullable=False, index=True
@@ -91,9 +87,7 @@ class Membership(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     role_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("role.id", ondelete="RESTRICT"), nullable=False
     )
-    status: Mapped[MembershipStatus] = mapped_column(
-        String(20), nullable=False, default=MembershipStatus.ACTIVE
-    )
+    status: Mapped[MembershipStatus] = mapped_column(String(20), nullable=False, default=MembershipStatus.ACTIVE)
 
     organization: Mapped[Organization] = relationship(back_populates="memberships")
     user: Mapped[User] = relationship(back_populates="memberships")
@@ -114,7 +108,5 @@ class Invitation(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False, index=True)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
-    status: Mapped[InvitationStatus] = mapped_column(
-        String(20), nullable=False, default=InvitationStatus.PENDING
-    )
+    status: Mapped[InvitationStatus] = mapped_column(String(20), nullable=False, default=InvitationStatus.PENDING)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

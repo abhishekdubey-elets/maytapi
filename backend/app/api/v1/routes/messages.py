@@ -161,9 +161,7 @@ async def mark_read(
     ctx: OrgContext = Depends(_SEND),
     uow: UnitOfWork = Depends(get_uow),
 ) -> Ack:
-    await MessageService(uow).mark_read(
-        ctx.org_id, body.device_id, message_id=body.message_id, chat_jid=body.chat_jid
-    )
+    await MessageService(uow).mark_read(ctx.org_id, body.device_id, message_id=body.message_id, chat_jid=body.chat_jid)
     return Ack(message="Marked read")
 
 
@@ -183,8 +181,17 @@ async def list_messages(
     q: str | None = None,
 ) -> Page[MessagePublic]:
     result = await MessageService(uow).list_messages(
-        ctx.org_id, limit=limit, cursor=cursor, device_id=device_id, chat_jid=chat_jid,
-        direction=direction, type_=type, status=status_, since=since, until=until, search=q,
+        ctx.org_id,
+        limit=limit,
+        cursor=cursor,
+        device_id=device_id,
+        chat_jid=chat_jid,
+        direction=direction,
+        type_=type,
+        status=status_,
+        since=since,
+        until=until,
+        search=q,
     )
     return Page(
         data=[MessagePublic.model_validate(m) for m in result.items],

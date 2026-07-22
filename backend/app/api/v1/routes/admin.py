@@ -8,7 +8,7 @@ from datetime import date
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 
-from app.api.deps import UserPrincipal, get_uow, require_superadmin
+from app.api.deps import get_uow, require_superadmin
 from app.db.uow import UnitOfWork
 from app.domain.enums import DeviceStatus, UsageMetric, UserStatus
 from app.infra import redis as redis_infra
@@ -26,8 +26,7 @@ router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(requir
 async def list_orgs(uow: UnitOfWork = Depends(get_uow), limit: int = Query(100, le=500)) -> list[dict]:
     rows = (await uow.session.execute(select(Organization).limit(limit))).scalars().all()
     return [
-        {"id": str(o.id), "name": o.name, "slug": o.slug, "status": o.status, "created_at": o.created_at}
-        for o in rows
+        {"id": str(o.id), "name": o.name, "slug": o.slug, "status": o.status, "created_at": o.created_at} for o in rows
     ]
 
 
@@ -35,8 +34,13 @@ async def list_orgs(uow: UnitOfWork = Depends(get_uow), limit: int = Query(100, 
 async def list_users(uow: UnitOfWork = Depends(get_uow), limit: int = Query(100, le=500)) -> list[dict]:
     rows = (await uow.session.execute(select(User).limit(limit))).scalars().all()
     return [
-        {"id": str(u.id), "email": u.email, "status": u.status, "is_superadmin": u.is_superadmin,
-         "created_at": u.created_at}
+        {
+            "id": str(u.id),
+            "email": u.email,
+            "status": u.status,
+            "is_superadmin": u.is_superadmin,
+            "created_at": u.created_at,
+        }
         for u in rows
     ]
 
@@ -70,14 +74,16 @@ async def enable_user(user_id: uuid.UUID, uow: UnitOfWork = Depends(get_uow)) ->
 
 @router.get("/devices")
 async def list_devices(uow: UnitOfWork = Depends(get_uow), limit: int = Query(200, le=1000)) -> list[dict]:
-    rows = (
-        await uow.session.execute(
-            select(Device).where(Device.deleted_at.is_(None)).limit(limit)
-        )
-    ).scalars().all()
+    rows = (await uow.session.execute(select(Device).where(Device.deleted_at.is_(None)).limit(limit))).scalars().all()
     return [
-        {"id": str(d.id), "organization_id": str(d.organization_id), "name": d.name,
-         "status": d.status, "phone": d.phone_number, "last_seen_at": d.last_seen_at}
+        {
+            "id": str(d.id),
+            "organization_id": str(d.organization_id),
+            "name": d.name,
+            "status": d.status,
+            "phone": d.phone_number,
+            "last_seen_at": d.last_seen_at,
+        }
         for d in rows
     ]
 
@@ -102,9 +108,7 @@ async def global_analytics(uow: UnitOfWork = Depends(get_uow)) -> dict:
     users = (await s.execute(select(func.count()).select_from(User))).scalar_one()
     devices = (await s.execute(select(func.count()).select_from(Device))).scalar_one()
     connected = (
-        await s.execute(
-            select(func.count()).select_from(Device).where(Device.status == DeviceStatus.CONNECTED)
-        )
+        await s.execute(select(func.count()).select_from(Device).where(Device.status == DeviceStatus.CONNECTED))
     ).scalar_one()
     from app.models.usage import UsageRecord
 
@@ -117,8 +121,11 @@ async def global_analytics(uow: UnitOfWork = Depends(get_uow)) -> dict:
         )
     ).scalar_one()
     return {
-        "organizations": orgs, "users": users, "devices": devices,
-        "connected_devices": connected, "messages_sent_today": int(sent),
+        "organizations": orgs,
+        "users": users,
+        "devices": devices,
+        "connected_devices": connected,
+        "messages_sent_today": int(sent),
     }
 
 
@@ -130,7 +137,7 @@ async def platform_health(uow: UnitOfWork = Depends(get_uow)) -> dict:
     try:
         await uow.session.execute(text("SELECT 1"))
         checks["database"] = "ok"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         checks["database"] = f"error: {type(exc).__name__}"
     checks["redis"] = "ok" if await redis_infra.ping() else "error"
     try:
@@ -138,6 +145,6 @@ async def platform_health(uow: UnitOfWork = Depends(get_uow)) -> dict:
 
         await get_bridge_client().health()
         checks["bridge"] = "ok"
-    except Exception:  # noqa: BLE001
+    except Exception:
         checks["bridge"] = "unreachable"
     return {"status": "ok" if all(v == "ok" for v in checks.values()) else "degraded", "checks": checks}

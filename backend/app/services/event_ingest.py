@@ -62,8 +62,11 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
     elif event.type == "message.received":
         message = await messages.ingest_inbound(device, event.data)
         payload = {
-            "id": str(message.id), "from": message.from_jid, "type": message.type,
-            "chat_jid": message.chat_jid, **message.payload,
+            "id": str(message.id),
+            "from": message.from_jid,
+            "type": message.type,
+            "chat_jid": message.chat_jid,
+            **message.payload,
         }
         await _realtime(org_id, {"type": "message.received", "device_id": event.device_id, "data": payload})
         await webhooks.record_event(
@@ -84,15 +87,11 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
             "failed": EventType.MESSAGE_SENT,
         }.get(status, EventType.MESSAGE_SENT)
         data = {**event.data, "message_id": str(message.id) if message else None}
-        await webhooks.record_event(
-            organization_id=org_id, event_type=event_type, device_id=device.id, data=data
-        )
+        await webhooks.record_event(organization_id=org_id, event_type=event_type, device_id=device.id, data=data)
 
     elif event.type in ("presence.update", "group.update"):
         et = EventType.PRESENCE_UPDATE if event.type == "presence.update" else EventType.GROUP_UPDATE
-        await webhooks.record_event(
-            organization_id=org_id, event_type=et, device_id=device.id, data=event.data
-        )
+        await webhooks.record_event(organization_id=org_id, event_type=et, device_id=device.id, data=event.data)
 
     elif event.type == "session.expired":
         device.status = DeviceStatus.EXPIRED
@@ -106,5 +105,5 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
 async def _realtime(org_id: object, payload: dict) -> None:
     try:
         await publish(WS_ORG_CHANNEL.format(org_id=org_id), orjson.dumps(payload).decode())
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("realtime_publish_failed", error=str(exc))

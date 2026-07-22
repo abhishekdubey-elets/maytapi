@@ -39,9 +39,6 @@ class AuditRepository(SQLAlchemyRepository[AuditLog]):
 
     async def list_for_org(self, org_id: uuid.UUID, *, limit: int = 100) -> list[AuditLog]:
         stmt = (
-            select(AuditLog)
-            .where(AuditLog.organization_id == org_id)
-            .order_by(AuditLog.created_at.desc())
-            .limit(limit)
+            select(AuditLog).where(AuditLog.organization_id == org_id).order_by(AuditLog.created_at.desc()).limit(limit)
         )
         return list(await self._all(stmt))

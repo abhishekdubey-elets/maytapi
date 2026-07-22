@@ -30,9 +30,7 @@ _WRITE = require_any(Permission.BULK_WRITE)
 async def create_job(
     body: BulkJobCreate, ctx: OrgContext = Depends(_WRITE), uow: UnitOfWork = Depends(get_uow)
 ) -> BulkJobPublic:
-    job = await BulkService(uow).create_job(
-        organization_id=ctx.org_id, actor_user_id=ctx.actor_user_id, data=body
-    )
+    job = await BulkService(uow).create_job(organization_id=ctx.org_id, actor_user_id=ctx.actor_user_id, data=body)
     return _to_public(job)
 
 
@@ -50,19 +48,18 @@ async def create_job_from_csv(
     if not validation.valid:
         raise ValidationAppError("CSV validation failed", code="csv_invalid", details=validation.model_dump())
     data = BulkJobCreate(
-        device_id=device_id, name=name, template=BulkTemplate(text=template_text),
-        rate_per_min=rate_per_min, recipients=recipients,
+        device_id=device_id,
+        name=name,
+        template=BulkTemplate(text=template_text),
+        rate_per_min=rate_per_min,
+        recipients=recipients,
     )
-    job = await BulkService(uow).create_job(
-        organization_id=ctx.org_id, actor_user_id=ctx.actor_user_id, data=data
-    )
+    job = await BulkService(uow).create_job(organization_id=ctx.org_id, actor_user_id=ctx.actor_user_id, data=data)
     return _to_public(job)
 
 
 @router.post("/validate-csv", response_model=CsvValidationResult)
-async def validate_csv(
-    file: UploadFile = File(...), ctx: OrgContext = Depends(_WRITE)
-) -> CsvValidationResult:
+async def validate_csv(file: UploadFile = File(...), ctx: OrgContext = Depends(_WRITE)) -> CsvValidationResult:
     _recipients, validation = BulkService.parse_csv(await file.read())
     return validation
 
@@ -125,6 +122,6 @@ async def list_items(
     )
 
 
-def _to_public(job) -> BulkJobPublic:  # noqa: ANN001
+def _to_public(job) -> BulkJobPublic:
     data = BulkJobPublic.model_validate(job)
     return data.model_copy(update={"progress_pct": job.progress_pct})

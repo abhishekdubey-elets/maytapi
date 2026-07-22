@@ -29,9 +29,7 @@ class SubscriptionRepository(SQLAlchemyRepository[Subscription]):
         return await self._one(stmt)
 
     async def get_by_stripe_id(self, stripe_subscription_id: str) -> Subscription | None:
-        stmt = select(Subscription).where(
-            Subscription.stripe_subscription_id == stripe_subscription_id
-        )
+        stmt = select(Subscription).where(Subscription.stripe_subscription_id == stripe_subscription_id)
         return await self._one(stmt)
 
 

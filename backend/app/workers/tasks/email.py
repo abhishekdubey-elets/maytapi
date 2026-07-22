@@ -48,7 +48,7 @@ async def _process() -> dict:
                 note.status = NotificationStatus.SENT
                 note.sent_at = datetime.now(UTC)
                 sent += 1
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning("notification_send_failed", id=str(note.id), error=str(exc))
                 note.status = NotificationStatus.FAILED
                 failed += 1

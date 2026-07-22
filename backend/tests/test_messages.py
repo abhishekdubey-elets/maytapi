@@ -46,12 +46,8 @@ async def test_send_is_idempotent(client: httpx.AsyncClient, connected_device: d
     assert r1.json()["message_id"] == r2.json()["message_id"]
 
 
-async def test_send_to_disconnected_device_conflicts(
-    client: httpx.AsyncClient, registered: dict
-) -> None:
-    created = await client.post(
-        "/api/v1/devices", json={"name": "Idle"}, headers=registered["headers"]
-    )
+async def test_send_to_disconnected_device_conflicts(client: httpx.AsyncClient, registered: dict) -> None:
+    created = await client.post("/api/v1/devices", json={"name": "Idle"}, headers=registered["headers"])
     device_id = created.json()["id"]  # never connected
     resp = await client.post(
         "/api/v1/messages/sendMessage",
@@ -72,9 +68,7 @@ async def test_list_messages_returns_sent(client: httpx.AsyncClient, connected_d
         },
         headers=connected_device["headers"],
     )
-    listing = await client.get(
-        "/api/v1/messages?direction=outbound&limit=10", headers=connected_device["headers"]
-    )
+    listing = await client.get("/api/v1/messages?direction=outbound&limit=10", headers=connected_device["headers"])
     assert listing.status_code == 200
     data = listing.json()["data"]
     assert any(m["payload"].get("text") == "listed message" for m in data)

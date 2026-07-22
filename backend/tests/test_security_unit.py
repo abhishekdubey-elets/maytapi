@@ -38,7 +38,7 @@ def test_purpose_token_type_enforced() -> None:
     try:
         security.decode_purpose_token(token, "password_reset")
         raise AssertionError("should have rejected wrong purpose")
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 

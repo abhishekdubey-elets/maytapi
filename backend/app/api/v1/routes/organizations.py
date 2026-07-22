@@ -37,9 +37,7 @@ async def list_my_orgs(
 ) -> list[OrganizationPublic]:
     memberships = await uow.memberships.list_for_user(principal.user_id)
     return [
-        OrganizationPublic.model_validate(m.organization)
-        for m in memberships
-        if m.status == MembershipStatus.ACTIVE
+        OrganizationPublic.model_validate(m.organization) for m in memberships if m.status == MembershipStatus.ACTIVE
     ]
 
 
@@ -49,9 +47,7 @@ async def create_org(
     principal: UserPrincipal = Depends(get_current_user),
     uow: UnitOfWork = Depends(get_uow),
 ) -> OrganizationPublic:
-    org = await OrganizationService(uow).create_organization(
-        owner_user_id=principal.user_id, name=body.name
-    )
+    org = await OrganizationService(uow).create_organization(owner_user_id=principal.user_id, name=body.name)
     await uow.commit()
     return OrganizationPublic.model_validate(org)
 
@@ -93,8 +89,10 @@ async def invite_member(
     uow: UnitOfWork = Depends(get_uow),
 ) -> InvitationPublic:
     invitation, _token = await OrganizationService(uow).invite(
-        organization_id=principal.org_id, actor_user_id=principal.user_id,  # type: ignore[arg-type]
-        email=body.email, role_name=body.role,
+        organization_id=principal.org_id,
+        actor_user_id=principal.user_id,  # type: ignore[arg-type]
+        email=body.email,
+        role_name=body.role,
     )
     await uow.commit()
     return InvitationPublic.model_validate(invitation)
@@ -108,7 +106,9 @@ async def update_member(
     uow: UnitOfWork = Depends(get_uow),
 ) -> Ack:
     await OrganizationService(uow).change_member_role(
-        organization_id=principal.org_id, target_user_id=user_id, role_name=body.role  # type: ignore[arg-type]
+        organization_id=principal.org_id,
+        target_user_id=user_id,
+        role_name=body.role,  # type: ignore[arg-type]
     )
     await uow.commit()
     return Ack(message="Member updated")
@@ -121,7 +121,8 @@ async def remove_member(
     uow: UnitOfWork = Depends(get_uow),
 ) -> Ack:
     await OrganizationService(uow).remove_member(
-        organization_id=principal.org_id, target_user_id=user_id  # type: ignore[arg-type]
+        organization_id=principal.org_id,
+        target_user_id=user_id,  # type: ignore[arg-type]
     )
     await uow.commit()
     return Ack(message="Member removed")
@@ -134,8 +135,7 @@ async def list_roles(
 ) -> list[RolePublic]:
     roles = await OrganizationService(uow).list_roles(principal.org_id)  # type: ignore[arg-type]
     return [
-        RolePublic(id=r.id, name=r.name, is_system=r.is_system, permissions=sorted(r.permission_codes))
-        for r in roles
+        RolePublic(id=r.id, name=r.name, is_system=r.is_system, permissions=sorted(r.permission_codes)) for r in roles
     ]
 
 

@@ -125,7 +125,7 @@ class Settings(BaseSettings):
     def _validate_encryption_key(cls, v: str) -> str:
         try:
             raw = base64.urlsafe_b64decode(_pad_b64(v))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValueError("encryption_key must be urlsafe base64") from exc
         if len(raw) != 32:
             raise ValueError("encryption_key must decode to exactly 32 bytes")

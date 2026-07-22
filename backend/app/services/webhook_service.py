@@ -11,7 +11,7 @@ import secrets
 import uuid
 from datetime import UTC, datetime
 
-from app.core.errors import ConflictError, QuotaExceededError
+from app.core.errors import QuotaExceededError
 from app.core.logging import get_logger
 from app.db.uow import UnitOfWork
 from app.models.webhook import Event, WebhookDelivery, WebhookEndpoint
@@ -25,9 +25,7 @@ class WebhookService:
         self.uow = uow
 
     # ------------------------------------------------------------------ endpoints
-    async def create_endpoint(
-        self, organization_id: uuid.UUID, data: WebhookEndpointCreate
-    ) -> WebhookEndpoint:
+    async def create_endpoint(self, organization_id: uuid.UUID, data: WebhookEndpointCreate) -> WebhookEndpoint:
         sub = await self.uow.subscriptions.get_for_org(organization_id)
         if sub is not None:
             count = await self.uow.webhook_endpoints.count_for_org(organization_id)
@@ -44,15 +42,15 @@ class WebhookService:
         )
         self.uow.webhook_endpoints.add(endpoint)
         self.uow.audit.record(
-            action="webhook.create", organization_id=organization_id,
-            target_type="webhook_endpoint", target_id=str(endpoint.id) if endpoint.id else None,
+            action="webhook.create",
+            organization_id=organization_id,
+            target_type="webhook_endpoint",
+            target_id=str(endpoint.id) if endpoint.id else None,
         )
         await self.uow.flush()
         return endpoint
 
-    async def update_endpoint(
-        self, endpoint: WebhookEndpoint, data: WebhookEndpointUpdate
-    ) -> WebhookEndpoint:
+    async def update_endpoint(self, endpoint: WebhookEndpoint, data: WebhookEndpointUpdate) -> WebhookEndpoint:
         if data.url is not None:
             endpoint.url = str(data.url)
         if data.events is not None:
@@ -89,9 +87,7 @@ class WebhookService:
         device_id: uuid.UUID | None = None,
         data: dict,
     ) -> Event:
-        event = Event(
-            organization_id=organization_id, device_id=device_id, type=event_type, data=data
-        )
+        event = Event(organization_id=organization_id, device_id=device_id, type=event_type, data=data)
         self.uow.events.add(event)
         await self.uow.flush()
 
@@ -105,8 +101,10 @@ class WebhookService:
         # Usage metric for observability/billing.
         if endpoints:
             await self.uow.usage.increment(
-                organization_id=organization_id, day=datetime.now(UTC).date(),
-                metric="webhook_deliveries", amount=len(endpoints),
+                organization_id=organization_id,
+                day=datetime.now(UTC).date(),
+                metric="webhook_deliveries",
+                amount=len(endpoints),
             )
         # Enqueue after flush so ids exist; delivery survives even if enqueue fails.
         for did in delivery_ids:
@@ -130,6 +128,6 @@ class WebhookService:
             from app.workers.tasks.webhooks import deliver_webhook
 
             deliver_webhook.delay(str(delivery_id))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # Broker unavailable — the beat sweeper will retry pending deliveries.
             logger.warning("webhook_enqueue_failed", delivery_id=str(delivery_id), error=str(exc))

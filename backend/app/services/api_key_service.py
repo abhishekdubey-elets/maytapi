@@ -32,8 +32,11 @@ class ApiKeyService:
         )
         self.uow.api_keys.add(key)
         self.uow.audit.record(
-            action="apikey.create", organization_id=organization_id, actor_user_id=actor_user_id,
-            target_type="api_key", metadata={"name": data.name, "scopes": data.scopes},
+            action="apikey.create",
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            target_type="api_key",
+            metadata={"name": data.name, "scopes": data.scopes},
         )
         await self.uow.flush()
         return key, generated.secret
@@ -49,8 +52,10 @@ class ApiKeyService:
         key.prefix = generated.prefix
         key.key_hash = generated.key_hash
         self.uow.audit.record(
-            action="apikey.rotate", organization_id=key.organization_id,
-            target_type="api_key", target_id=str(key.id),
+            action="apikey.rotate",
+            organization_id=key.organization_id,
+            target_type="api_key",
+            target_id=str(key.id),
         )
         return key, generated.secret
 
@@ -70,6 +75,8 @@ class ApiKeyService:
     async def revoke(self, key: ApiKey) -> None:
         key.revoked_at = datetime.now(UTC)
         self.uow.audit.record(
-            action="apikey.revoke", organization_id=key.organization_id,
-            target_type="api_key", target_id=str(key.id),
+            action="apikey.revoke",
+            organization_id=key.organization_id,
+            target_type="api_key",
+            target_id=str(key.id),
         )

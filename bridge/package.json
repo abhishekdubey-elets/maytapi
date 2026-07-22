@@ -1,0 +1,21 @@
+{
+  "name": "openmaytapi-bridge",
+  "version": "0.1.0",
+  "description": "OpenMaytapi WhatsApp bridge (Baileys) — internal session engine",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "lint": "node --check src/server.js && echo 'syntax ok'"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "axios": "^1.7.9",
+    "express": "^4.21.2",
+    "pino": "^9.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

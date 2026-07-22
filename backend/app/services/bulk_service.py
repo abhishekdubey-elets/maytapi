@@ -44,15 +44,17 @@ class BulkService:
         await self.uow.flush()
 
         items = [
-            BulkJobItem(
-                job_id=job.id, organization_id=organization_id, to=r.to, variables=r.variables
-            )
+            BulkJobItem(job_id=job.id, organization_id=organization_id, to=r.to, variables=r.variables)
             for r in data.recipients
         ]
         await self.uow.bulk_items.bulk_insert(items)
         self.uow.audit.record(
-            action="bulk.create", organization_id=organization_id, actor_user_id=actor_user_id,
-            target_type="bulk_job", target_id=str(job.id), metadata={"total": job.total},
+            action="bulk.create",
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            target_type="bulk_job",
+            target_id=str(job.id),
+            metadata={"total": job.total},
         )
         await self.uow.commit()
         self._enqueue(job.id)
@@ -87,7 +89,7 @@ class BulkService:
         await self.uow.commit()
         return job
 
-    async def list_items(self, job_id: uuid.UUID, *, limit: int, cursor: str | None):  # noqa: ANN201
+    async def list_items(self, job_id: uuid.UUID, *, limit: int, cursor: str | None):
         return await self.uow.bulk_items.paginate_for_job(job_id, limit=limit, cursor=cursor)
 
     # ------------------------------------------------------------------ CSV
@@ -137,5 +139,5 @@ class BulkService:
             from app.workers.tasks.bulk import process_bulk_job
 
             process_bulk_job.delay(str(job_id))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("bulk_enqueue_failed", job_id=str(job_id), error=str(exc))

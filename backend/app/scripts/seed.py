@@ -20,7 +20,7 @@ from app.services.bootstrap import bootstrap_all
 logger = get_logger("seed")
 
 DEMO_EMAIL = "admin@demo.local"
-DEMO_PASSWORD = "ChangeMe!123"  # noqa: S105 - documented dev credential
+DEMO_PASSWORD = "ChangeMe!123"
 
 
 async def _seed() -> None:

@@ -14,9 +14,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 class UsageRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     __tablename__ = "usage_record"
-    __table_args__ = (
-        UniqueConstraint("organization_id", "day", "metric", name="uq_usage_key"),
-    )
+    __table_args__ = (UniqueConstraint("organization_id", "day", "metric", name="uq_usage_key"),)
 
     organization_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), nullable=False, index=True

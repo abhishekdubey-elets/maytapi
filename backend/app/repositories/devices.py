@@ -25,20 +25,14 @@ class DeviceRepository(OrgScopedRepository[Device]):
         )
         return await self._one(stmt)
 
-    async def list_for_org(
-        self, organization_id: uuid.UUID, *, status: DeviceStatus | None = None
-    ) -> list[Device]:
-        stmt = select(Device).where(
-            Device.organization_id == organization_id, Device.deleted_at.is_(None)
-        )
+    async def list_for_org(self, organization_id: uuid.UUID, *, status: DeviceStatus | None = None) -> list[Device]:
+        stmt = select(Device).where(Device.organization_id == organization_id, Device.deleted_at.is_(None))
         if status is not None:
             stmt = stmt.where(Device.status == status)
         return list(await self._all(stmt.order_by(Device.created_at.desc())))
 
     async def count_active(self, organization_id: uuid.UUID) -> int:
-        stmt = select(Device).where(
-            Device.organization_id == organization_id, Device.deleted_at.is_(None)
-        )
+        stmt = select(Device).where(Device.organization_id == organization_id, Device.deleted_at.is_(None))
         return await self._count(stmt)
 
     async def list_stale(self, *, liveness_seconds: int | None = None) -> list[Device]:

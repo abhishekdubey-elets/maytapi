@@ -12,7 +12,7 @@ import uuid
 import qrcode
 import qrcode.image.svg
 
-from app.core.errors import DeviceNotConnectedError, QuotaExceededError
+from app.core.errors import QuotaExceededError
 from app.core.logging import get_logger
 from app.db.uow import UnitOfWork
 from app.domain.enums import DeviceStatus, EventType, SessionState
@@ -36,8 +36,12 @@ class DeviceService:
         await self.uow.flush()
         self.uow.sessions.add(Session(device_id=device.id, state=SessionState.PENDING))
         self.uow.audit.record(
-            action="device.create", organization_id=organization_id, actor_user_id=actor_user_id,
-            target_type="device", target_id=str(device.id), metadata={"name": name},
+            action="device.create",
+            organization_id=organization_id,
+            actor_user_id=actor_user_id,
+            target_type="device",
+            target_id=str(device.id),
+            metadata={"name": name},
         )
         await self.uow.commit()
 
@@ -47,7 +51,7 @@ class DeviceService:
             await self.bridge.create_session(device.id, organization_id)
             device.status = DeviceStatus.QR
             await self.uow.commit()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("bridge_create_session_failed", device_id=str(device.id), error=str(exc))
         return device
 
@@ -69,22 +73,26 @@ class DeviceService:
         await self.bridge.reconnect(device.id)
         device.status = DeviceStatus.INITIALIZING
         self.uow.audit.record(
-            action="device.reconnect", organization_id=device.organization_id,
-            target_type="device", target_id=str(device.id),
+            action="device.reconnect",
+            organization_id=device.organization_id,
+            target_type="device",
+            target_id=str(device.id),
         )
         await self.uow.commit()
 
     async def logout(self, device: Device) -> None:
         try:
             await self.bridge.logout(device.id)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("bridge_logout_failed", device_id=str(device.id), error=str(exc))
         device.status = DeviceStatus.DISCONNECTED
         if device.session:
             device.session.state = SessionState.REVOKED
         self.uow.audit.record(
-            action="device.logout", organization_id=device.organization_id,
-            target_type="device", target_id=str(device.id),
+            action="device.logout",
+            organization_id=device.organization_id,
+            target_type="device",
+            target_id=str(device.id),
         )
         await self.uow.commit()
 
@@ -93,13 +101,15 @@ class DeviceService:
 
         try:
             await self.bridge.delete_session(device.id)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("bridge_delete_failed", device_id=str(device.id), error=str(exc))
         device.deleted_at = datetime.now(UTC)
         device.status = DeviceStatus.DISCONNECTED
         self.uow.audit.record(
-            action="device.delete", organization_id=device.organization_id,
-            target_type="device", target_id=str(device.id),
+            action="device.delete",
+            organization_id=device.organization_id,
+            target_type="device",
+            target_id=str(device.id),
         )
         await self.uow.commit()
 

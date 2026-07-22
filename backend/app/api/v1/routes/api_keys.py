@@ -32,7 +32,9 @@ async def create_key(
     uow: UnitOfWork = Depends(get_uow),
 ) -> ApiKeyCreated:
     key, secret = await ApiKeyService(uow).create(
-        organization_id=principal.org_id, actor_user_id=principal.user_id, data=body  # type: ignore[arg-type]
+        organization_id=principal.org_id,
+        actor_user_id=principal.user_id,
+        data=body,  # type: ignore[arg-type]
     )
     await uow.commit()
     payload = ApiKeyPublic.model_validate(key).model_dump()

@@ -21,9 +21,7 @@ _org_id: ContextVar[str | None] = ContextVar("org_id", default=None)
 _user_id: ContextVar[str | None] = ContextVar("user_id", default=None)
 
 
-def bind_context(
-    *, request_id: str | None = None, org_id: str | None = None, user_id: str | None = None
-) -> None:
+def bind_context(*, request_id: str | None = None, org_id: str | None = None, user_id: str | None = None) -> None:
     """Bind correlation ids for the current context."""
     if request_id is not None:
         _request_id.set(request_id)

@@ -118,9 +118,7 @@ async def get_current_user(
         permissions = frozenset(membership.role.permission_codes)
 
     bind_context(user_id=str(user.id), org_id=str(org_id) if org_id else None)
-    return UserPrincipal(
-        user=user, org_id=org_id, permissions=permissions, is_superadmin=user.is_superadmin
-    )
+    return UserPrincipal(user=user, org_id=org_id, permissions=permissions, is_superadmin=user.is_superadmin)
 
 
 async def require_org(principal: UserPrincipal = Depends(get_current_user)) -> UserPrincipal:
@@ -130,10 +128,10 @@ async def require_org(principal: UserPrincipal = Depends(get_current_user)) -> U
     return principal
 
 
-def require_permission(*codes: str):  # noqa: ANN201 - returns a dependency callable
+def require_permission(*codes: str):
     """Dependency factory enforcing that the user holds all ``codes`` in the active org."""
     for c in codes:
-        assert c in ALL_PERMISSIONS, f"unknown permission {c}"  # noqa: S101
+        assert c in ALL_PERMISSIONS, f"unknown permission {c}"
 
     async def _dep(principal: UserPrincipal = Depends(require_org)) -> UserPrincipal:
         principal.require(*codes)
@@ -177,12 +175,10 @@ async def get_api_principal(
         raise PermissionDeniedError("Organization is not active")
 
     bind_context(org_id=str(matched.organization_id))
-    return ApiPrincipal(
-        api_key=matched, org_id=matched.organization_id, scopes=frozenset(matched.scopes)
-    )
+    return ApiPrincipal(api_key=matched, org_id=matched.organization_id, scopes=frozenset(matched.scopes))
 
 
-def require_scope(*codes: str):  # noqa: ANN201
+def require_scope(*codes: str):
     """Dependency factory enforcing an API key holds all ``codes``."""
 
     async def _dep(principal: ApiPrincipal = Depends(get_api_principal)) -> ApiPrincipal:
@@ -224,7 +220,9 @@ async def get_org_context(
     if credentials.credentials.startswith(settings.api_key_prefix):
         principal = await get_api_principal(request, credentials, uow)
         return OrgContext(
-            org_id=principal.org_id, permissions=principal.scopes, actor_user_id=None,
+            org_id=principal.org_id,
+            permissions=principal.scopes,
+            actor_user_id=None,
             api_key_id=principal.api_key.id,
         )
 
@@ -232,12 +230,10 @@ async def get_org_context(
     if user.org_id is None:
         raise PermissionDeniedError("An organization context is required (set the X-Org-Id header)")
     permissions = frozenset(ALL_PERMISSIONS) if user.is_superadmin else user.permissions
-    return OrgContext(
-        org_id=user.org_id, permissions=permissions, actor_user_id=user.user_id, api_key_id=None
-    )
+    return OrgContext(org_id=user.org_id, permissions=permissions, actor_user_id=user.user_id, api_key_id=None)
 
 
-def require_any(*codes: str):  # noqa: ANN201
+def require_any(*codes: str):
     """Dependency factory: require permission/scope ``codes`` from either auth scheme."""
 
     async def _dep(ctx: OrgContext = Depends(get_org_context)) -> OrgContext:

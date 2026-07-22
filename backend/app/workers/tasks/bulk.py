@@ -35,7 +35,10 @@ async def _process(job_id: str) -> dict:
         uow = UnitOfWork(session)
         job = await uow.bulk_jobs.get(uuid.UUID(job_id))
         if job is None or job.status in (
-            BulkJobStatus.PAUSED, BulkJobStatus.CANCELED, BulkJobStatus.COMPLETED, BulkJobStatus.FAILED
+            BulkJobStatus.PAUSED,
+            BulkJobStatus.CANCELED,
+            BulkJobStatus.COMPLETED,
+            BulkJobStatus.FAILED,
         ):
             return {"stopped": job.status if job else "missing"}
 
@@ -56,13 +59,11 @@ async def _process(job_id: str) -> dict:
             text = _render(job.template.get("text", ""), item.variables)
             try:
                 req = SendMessageRequest(device_id=job.device_id, to=item.to, text=text)
-                accepted = await service.send_text(
-                    job.organization_id, req, client_ref=f"bulk-{item.id}"
-                )
+                accepted = await service.send_text(job.organization_id, req, client_ref=f"bulk-{item.id}")
                 item.status = BulkItemStatus.SENT
                 item.message_id = accepted.message_id
                 job.succeeded += 1
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 item.status = BulkItemStatus.FAILED
                 item.error = str(exc)[:500]
                 job.failed += 1
@@ -86,8 +87,9 @@ async def _process(job_id: str) -> dict:
 
 def _render(template: str, variables: dict) -> str:
     """Substitute ``{{var}}`` placeholders from the item's variables (missing → empty)."""
+
     class _Default(dict):
-        def __missing__(self, key: str) -> str:  # noqa: D401
+        def __missing__(self, key: str) -> str:
             return ""
 
     normalized = template.replace("{{", "{").replace("}}", "}")

@@ -21,9 +21,7 @@ async def test_full_mfa_enrolment_and_login(client: httpx.AsyncClient, registere
     assert enable.status_code == 200, enable.text
 
     # 3) Login now returns an MFA challenge instead of tokens.
-    login = await client.post(
-        "/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"}
-    )
+    login = await client.post("/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"})
     assert login.status_code == 200
     assert login.json().get("mfa_required") is True
     mfa_token = login.json()["mfa_token"]
@@ -45,9 +43,7 @@ async def test_mfa_verify_rejects_bad_code(client: httpx.AsyncClient, registered
         json={"mfa_token": "", "code": pyotp.TOTP(secret).now()},
         headers=headers,
     )
-    login = await client.post(
-        "/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"}
-    )
+    login = await client.post("/api/v1/auth/login", json={"email": registered["email"], "password": "Sup3rSecret!"})
     mfa_token = login.json()["mfa_token"]
     bad = await client.post("/api/v1/auth/mfa/verify", json={"mfa_token": mfa_token, "code": "000000"})
     assert bad.status_code == 401

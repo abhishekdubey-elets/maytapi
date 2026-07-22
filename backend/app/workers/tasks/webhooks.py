@@ -21,7 +21,7 @@ BACKOFF = [0, 30, 120, 300, 900, 3600, 10800, 21600]
 
 
 @celery.task(name="webhooks.deliver", bind=True, max_retries=None)
-def deliver_webhook(self, delivery_id: str) -> dict:  # noqa: ANN001
+def deliver_webhook(self, delivery_id: str) -> dict:
     return run_async(_deliver(delivery_id))
 
 
@@ -36,9 +36,7 @@ async def _deliver(delivery_id: str) -> dict:
 
         uow = UnitOfWork(session)
         delivery = await uow.webhook_deliveries.get(uuid.UUID(delivery_id))
-        if delivery is None or delivery.status in (
-            WebhookDeliveryStatus.DELIVERED, WebhookDeliveryStatus.DEAD
-        ):
+        if delivery is None or delivery.status in (WebhookDeliveryStatus.DELIVERED, WebhookDeliveryStatus.DEAD):
             return {"skipped": True}
 
         endpoint = await uow.webhook_endpoints.get(delivery.endpoint_id)

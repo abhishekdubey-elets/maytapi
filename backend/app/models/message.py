@@ -45,9 +45,7 @@ class Message(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     timestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
-    media: Mapped[list[Media]] = relationship(
-        back_populates="message", cascade="all, delete-orphan", lazy="selectin"
-    )
+    media: Mapped[list[Media]] = relationship(back_populates="message", cascade="all, delete-orphan", lazy="selectin")
 
 
 class Media(Base, UUIDPrimaryKeyMixin, TimestampMixin):

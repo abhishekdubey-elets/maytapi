@@ -16,11 +16,7 @@ class BulkJobRepository(OrgScopedRepository[BulkJob]):
     model = BulkJob
 
     async def list_for_org(self, organization_id: uuid.UUID) -> list[BulkJob]:
-        stmt = (
-            select(BulkJob)
-            .where(BulkJob.organization_id == organization_id)
-            .order_by(BulkJob.created_at.desc())
-        )
+        stmt = select(BulkJob).where(BulkJob.organization_id == organization_id).order_by(BulkJob.created_at.desc())
         return list(await self._all(stmt))
 
 

@@ -46,8 +46,10 @@ async def checkout(
     uow: UnitOfWork = Depends(get_uow),
 ) -> CheckoutResponse:
     url = await BillingService(uow).create_checkout(
-        organization_id=principal.org_id, plan_code=body.plan_code,  # type: ignore[arg-type]
-        success_url=body.success_url, cancel_url=body.cancel_url,
+        organization_id=principal.org_id,
+        plan_code=body.plan_code,  # type: ignore[arg-type]
+        success_url=body.success_url,
+        cancel_url=body.cancel_url,
     )
     return CheckoutResponse(checkout_url=url)
 

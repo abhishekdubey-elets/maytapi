@@ -108,6 +108,6 @@ async def replay_delivery(
         from app.workers.tasks.webhooks import deliver_webhook
 
         deliver_webhook.delay(str(delivery.id))
-    except Exception:  # noqa: BLE001, S110
+    except Exception:  # noqa: S110
         pass
     return Ack(message="Delivery re-queued")

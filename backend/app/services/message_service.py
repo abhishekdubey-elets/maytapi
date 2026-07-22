@@ -54,9 +54,7 @@ logger = get_logger("message")
 
 
 class MessageService:
-    def __init__(
-        self, uow: UnitOfWork, bridge: BridgeClient | None = None, storage: Storage | None = None
-    ) -> None:
+    def __init__(self, uow: UnitOfWork, bridge: BridgeClient | None = None, storage: Storage | None = None) -> None:
         self.uow = uow
         self.bridge = bridge or get_bridge_client()
         self.storage = storage or get_storage()
@@ -66,12 +64,14 @@ class MessageService:
         device = await self._connected_device(org_id, req.device_id)
         jid = to_whatsapp_jid(req.to)
         command = SendCommand(
-            client_ref="", type=MessageType.TEXT, to=jid, text=req.text,
-            reply_to=req.reply_to, mentions=req.mentions,
+            client_ref="",
+            type=MessageType.TEXT,
+            to=jid,
+            text=req.text,
+            reply_to=req.reply_to,
+            mentions=req.mentions,
         )
-        return await self._dispatch(
-            org_id, device, MessageType.TEXT, jid, {"text": req.text}, command, client_ref
-        )
+        return await self._dispatch(org_id, device, MessageType.TEXT, jid, {"text": req.text}, command, client_ref)
 
     async def send_image(self, org_id: uuid.UUID, req: SendImageRequest, *, client_ref: str | None) -> MessageAccepted:
         return await self._send_media(org_id, req, MessageType.IMAGE, client_ref, caption=req.caption)
@@ -84,24 +84,30 @@ class MessageService:
     async def send_audio(self, org_id: uuid.UUID, req: SendAudioRequest, *, client_ref: str | None) -> MessageAccepted:
         return await self._send_media(org_id, req, MessageType.AUDIO, client_ref, extra={"voice": req.voice})
 
-    async def send_document(self, org_id: uuid.UUID, req: SendDocumentRequest, *, client_ref: str | None) -> MessageAccepted:
+    async def send_document(
+        self, org_id: uuid.UUID, req: SendDocumentRequest, *, client_ref: str | None
+    ) -> MessageAccepted:
         return await self._send_media(
             org_id, req, MessageType.DOCUMENT, client_ref, caption=req.caption, filename=req.filename
         )
 
-    async def send_sticker(self, org_id: uuid.UUID, req: SendStickerRequest, *, client_ref: str | None) -> MessageAccepted:
+    async def send_sticker(
+        self, org_id: uuid.UUID, req: SendStickerRequest, *, client_ref: str | None
+    ) -> MessageAccepted:
         return await self._send_media(org_id, req, MessageType.STICKER, client_ref)
 
-    async def send_location(self, org_id: uuid.UUID, req: SendLocationRequest, *, client_ref: str | None) -> MessageAccepted:
+    async def send_location(
+        self, org_id: uuid.UUID, req: SendLocationRequest, *, client_ref: str | None
+    ) -> MessageAccepted:
         device = await self._connected_device(org_id, req.device_id)
         jid = to_whatsapp_jid(req.to)
         loc = {"latitude": req.latitude, "longitude": req.longitude, "name": req.name, "address": req.address}
-        command = SendCommand(
-            client_ref="", type=MessageType.LOCATION, to=jid, location=LocationPayload(**loc)
-        )
+        command = SendCommand(client_ref="", type=MessageType.LOCATION, to=jid, location=LocationPayload(**loc))
         return await self._dispatch(org_id, device, MessageType.LOCATION, jid, loc, command, client_ref)
 
-    async def send_contact(self, org_id: uuid.UUID, req: SendContactRequest, *, client_ref: str | None) -> MessageAccepted:
+    async def send_contact(
+        self, org_id: uuid.UUID, req: SendContactRequest, *, client_ref: str | None
+    ) -> MessageAccepted:
         device = await self._connected_device(org_id, req.device_id)
         jid = to_whatsapp_jid(req.to)
         contacts = [c.model_dump() for c in req.contacts]
@@ -117,16 +123,25 @@ class MessageService:
         command = SendCommand(client_ref="", type=MessageType.POLL, to=jid, poll=PollPayload(**poll))
         return await self._dispatch(org_id, device, MessageType.POLL, jid, poll, command, client_ref)
 
-    async def send_reaction(self, org_id: uuid.UUID, req: SendReactionRequest, *, client_ref: str | None) -> MessageAccepted:
+    async def send_reaction(
+        self, org_id: uuid.UUID, req: SendReactionRequest, *, client_ref: str | None
+    ) -> MessageAccepted:
         device = await self._connected_device(org_id, req.device_id)
         jid = to_whatsapp_jid(req.to)
         command = SendCommand(
-            client_ref="", type=MessageType.REACTION, to=jid,
+            client_ref="",
+            type=MessageType.REACTION,
+            to=jid,
             reaction=ReactionPayload(message_id=req.message_id, emoji=req.emoji),
         )
         return await self._dispatch(
-            org_id, device, MessageType.REACTION, jid,
-            {"message_id": req.message_id, "emoji": req.emoji}, command, client_ref,
+            org_id,
+            device,
+            MessageType.REACTION,
+            jid,
+            {"message_id": req.message_id, "emoji": req.emoji},
+            command,
+            client_ref,
         )
 
     async def send_typing(self, org_id: uuid.UUID, device_id: uuid.UUID, to: str, state: str) -> None:
@@ -150,7 +165,7 @@ class MessageService:
         await self.uow.commit()
 
     # ================================================================== read API
-    async def list_messages(self, org_id: uuid.UUID, **filters: object):  # noqa: ANN201
+    async def list_messages(self, org_id: uuid.UUID, **filters: object):
         return await self.uow.messages.paginate(org_id, **filters)  # type: ignore[arg-type]
 
     async def get_message(self, org_id: uuid.UUID, message_id: uuid.UUID) -> Message:
@@ -166,11 +181,13 @@ class MessageService:
                     await self.bridge.send(
                         device.id,
                         SendCommand(
-                            client_ref=f"revoke-{msg.id}", type=MessageType.REACTION, to=msg.chat_jid,
+                            client_ref=f"revoke-{msg.id}",
+                            type=MessageType.REACTION,
+                            to=msg.chat_jid,
                             reaction=ReactionPayload(message_id=msg.wa_message_id, emoji="__revoke__"),
                         ),
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("bridge_revoke_failed", message_id=str(msg.id), error=str(exc))
         await self.uow.messages.delete(msg)
         await self.uow.commit()
@@ -225,14 +242,19 @@ class MessageService:
         if wa_id:
             message = await self.uow.messages.get_by_wa_id(device.id, wa_id)
         if message is None and client_ref:
-            message = await self.uow.messages.get_for_org(uuid.UUID(client_ref), device.organization_id) \
-                if _is_uuid(client_ref) else None
+            message = (
+                await self.uow.messages.get_for_org(uuid.UUID(client_ref), device.organization_id)
+                if _is_uuid(client_ref)
+                else None
+            )
         if message is None:
             return None
         status = data.get("status", "sent")
         with_map = {
-            "sent": MessageStatus.SENT, "delivered": MessageStatus.DELIVERED,
-            "read": MessageStatus.READ, "failed": MessageStatus.FAILED,
+            "sent": MessageStatus.SENT,
+            "delivered": MessageStatus.DELIVERED,
+            "read": MessageStatus.READ,
+            "failed": MessageStatus.FAILED,
         }
         message.status = with_map.get(status, message.status)
         if status == "failed":
@@ -264,7 +286,8 @@ class MessageService:
         if used >= sub.plan.included_messages:
             raise QuotaExceededError(
                 f"Monthly message quota reached ({sub.plan.included_messages})",
-                code="message_quota", details={"limit": sub.plan.included_messages, "used": used},
+                code="message_quota",
+                details={"limit": sub.plan.included_messages, "used": used},
             )
 
     async def _send_media(
@@ -281,12 +304,20 @@ class MessageService:
         device = await self._connected_device(org_id, req.device_id)  # type: ignore[attr-defined]
         jid = to_whatsapp_jid(req.to)  # type: ignore[attr-defined]
         media_ref, media_row = await self._resolve_media(
-            org_id, device.id, req.media, filename=filename  # type: ignore[attr-defined]
+            org_id,
+            device.id,
+            req.media,
+            filename=filename,  # type: ignore[attr-defined]
         )
         payload: dict = {"caption": caption, "filename": media_ref.filename, **(extra or {})}
         command = SendCommand(
-            client_ref="", type=msg_type, to=jid, text=caption, media=media_ref,
-            reply_to=getattr(req, "reply_to", None), mentions=getattr(req, "mentions", None),
+            client_ref="",
+            type=msg_type,
+            to=jid,
+            text=caption,
+            media=media_ref,
+            reply_to=getattr(req, "reply_to", None),
+            mentions=getattr(req, "mentions", None),
         )
         accepted = await self._dispatch(org_id, device, msg_type, jid, payload, command, client_ref)
         if media_row is not None:
@@ -312,8 +343,13 @@ class MessageService:
         key = build_object_key(org_id, device_id, filename or media.filename or "file.bin")
         stored = await self.storage.put(key, raw, content_type=mime)
         row = Media(
-            organization_id=org_id, storage_key=key, mime_type=mime, size_bytes=stored.size_bytes,
-            sha256=stored.sha256, filename=filename or media.filename, status="stored",  # type: ignore[arg-type]
+            organization_id=org_id,
+            storage_key=key,
+            mime_type=mime,
+            size_bytes=stored.size_bytes,
+            sha256=stored.sha256,
+            filename=filename or media.filename,
+            status="stored",  # type: ignore[arg-type]
         )
         self.uow.media.add(row)
         await self.uow.flush()
@@ -335,18 +371,27 @@ class MessageService:
             existing = await self.uow.messages.get_by_client_ref(org_id, client_ref)
             if existing is not None:
                 return MessageAccepted(
-                    message_id=existing.id, wa_message_id=existing.wa_message_id,
-                    status=existing.status, to=to_jid,
+                    message_id=existing.id,
+                    wa_message_id=existing.wa_message_id,
+                    status=existing.status,
+                    to=to_jid,
                 )
         # 2) Quota.
         await self._check_quota(org_id)
 
         # 3) Persist queued and commit before the network call.
         message = Message(
-            organization_id=org_id, device_id=device.id, direction=MessageDirection.OUTBOUND,
-            type=msg_type, chat_jid=to_jid, to_jid=to_jid, from_jid=device.wa_jid,
-            client_ref=client_ref, payload={k: v for k, v in payload.items() if v is not None},
-            status=MessageStatus.QUEUED, timestamp=datetime.now(UTC),
+            organization_id=org_id,
+            device_id=device.id,
+            direction=MessageDirection.OUTBOUND,
+            type=msg_type,
+            chat_jid=to_jid,
+            to_jid=to_jid,
+            from_jid=device.wa_jid,
+            client_ref=client_ref,
+            payload={k: v for k, v in payload.items() if v is not None},
+            status=MessageStatus.QUEUED,
+            timestamp=datetime.now(UTC),
         )
         self.uow.messages.add(message)
         await self.uow.flush()
@@ -364,10 +409,8 @@ class MessageService:
             await self.uow.commit()
             raise
         message.wa_message_id = result.wa_message_id
-        message.status = MessageStatus(result.status) if result.status in MessageStatus.__members__.values() else MessageStatus.SENT
-        await self.uow.usage.increment(
-            organization_id=org_id, day=date.today(), metric=UsageMetric.MESSAGES_SENT
-        )
+        message.status = _coerce_status(result.status)
+        await self.uow.usage.increment(organization_id=org_id, day=date.today(), metric=UsageMetric.MESSAGES_SENT)
         await self.uow.commit()
         return MessageAccepted(
             message_id=message.id, wa_message_id=message.wa_message_id, status=message.status, to=to_jid
@@ -391,3 +434,11 @@ def _is_uuid(value: str) -> bool:
         return True
     except (ValueError, TypeError):
         return False
+
+
+def _coerce_status(value: str) -> MessageStatus:
+    """Map a bridge-reported status string onto the enum, defaulting to SENT for unknown values."""
+    try:
+        return MessageStatus(value)
+    except ValueError:
+        return MessageStatus.SENT

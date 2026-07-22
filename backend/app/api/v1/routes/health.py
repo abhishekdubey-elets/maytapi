@@ -26,7 +26,7 @@ async def ready() -> dict:
         async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
         checks["database"] = "ok"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         checks["database"] = f"error: {type(exc).__name__}"
 
     checks["redis"] = "ok" if await redis_infra.ping() else "error"

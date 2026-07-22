@@ -61,7 +61,10 @@ async def upload_media(
     uow.media.add(media)
     await uow.commit()
     return MediaUploaded(
-        media_id=media.id, mime=content_type, size=stored.size_bytes, sha256=stored.sha256,
+        media_id=media.id,
+        mime=content_type,
+        size=stored.size_bytes,
+        sha256=stored.sha256,
         filename=file.filename,
     )
 

@@ -7,9 +7,7 @@ import uuid
 import httpx
 
 
-async def test_create_endpoint_returns_secret_once(
-    client: httpx.AsyncClient, registered: dict
-) -> None:
+async def test_create_endpoint_returns_secret_once(client: httpx.AsyncClient, registered: dict) -> None:
     resp = await client.post(
         "/api/v1/webhooks/endpoints",
         json={"url": "https://example.com/hook", "events": ["*"]},
@@ -24,9 +22,7 @@ async def test_create_endpoint_returns_secret_once(
     assert "secret" not in listing.json()[0]
 
 
-async def test_inbound_message_persists_and_creates_delivery(
-    client: httpx.AsyncClient, connected_device: dict
-) -> None:
+async def test_inbound_message_persists_and_creates_delivery(client: httpx.AsyncClient, connected_device: dict) -> None:
     # Subscribe an endpoint to message.received.
     await client.post(
         "/api/v1/webhooks/endpoints",
@@ -55,9 +51,7 @@ async def test_inbound_message_persists_and_creates_delivery(
     assert ingest.status_code == 200, ingest.text
 
     # The inbound message is persisted.
-    inbound = await client.get(
-        "/api/v1/messages?direction=inbound&limit=10", headers=connected_device["headers"]
-    )
+    inbound = await client.get("/api/v1/messages?direction=inbound&limit=10", headers=connected_device["headers"])
     assert any(m["payload"].get("text") == "incoming!" for m in inbound.json()["data"])
 
     # A webhook delivery row was created for the subscribed endpoint.

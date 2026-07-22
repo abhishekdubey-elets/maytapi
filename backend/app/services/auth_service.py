@@ -34,7 +34,6 @@ from app.core.security import (
 from app.core.utils import unique_slug
 from app.db.uow import UnitOfWork
 from app.domain.enums import (
-    InvitationStatus,
     MembershipStatus,
     SubscriptionStatus,
     SystemRole,
@@ -44,8 +43,8 @@ from app.models.billing import Subscription
 from app.models.organization import Membership, Organization
 from app.models.user import MfaCredential, RefreshToken, User
 from app.schemas.auth import (
-    MeResponse,
     MembershipPublic,
+    MeResponse,
     MfaChallenge,
     MfaSetupResponse,
     TokenPair,
@@ -78,9 +77,7 @@ class AuthService:
         owner_role = await self.uow.roles.get_system_role(SystemRole.OWNER.value)
         free_plan = await self.uow.plans.get_by_code("free")
         if owner_role is None or free_plan is None:
-            raise ValidationAppError(
-                "Platform is not bootstrapped (run `make seed`)", code="not_bootstrapped"
-            )
+            raise ValidationAppError("Platform is not bootstrapped (run `make seed`)", code="not_bootstrapped")
 
         user = User(
             email=email,
@@ -115,15 +112,18 @@ class AuthService:
             )
         )
         self.uow.audit.record(
-            action="user.register", organization_id=org.id, actor_user_id=user.id,
-            target_type="user", target_id=str(user.id), ip=ip, user_agent=user_agent,
+            action="user.register",
+            organization_id=org.id,
+            actor_user_id=user.id,
+            target_type="user",
+            target_id=str(user.id),
+            ip=ip,
+            user_agent=user_agent,
         )
         await self.uow.flush()
 
         tokens = await self._issue_token_pair(user, org_id=org.id, ip=ip, user_agent=user_agent)
-        verify_token = create_purpose_token(
-            str(user.id), "email_verify", ttl_seconds=settings.email_verify_ttl_seconds
-        )
+        verify_token = create_purpose_token(str(user.id), "email_verify", ttl_seconds=settings.email_verify_ttl_seconds)
         return tokens, verify_token
 
     # ------------------------------------------------------------------ login
@@ -147,8 +147,12 @@ class AuthService:
 
         user.last_login_at = datetime.now(UTC)
         self.uow.audit.record(
-            action="user.login", actor_user_id=user.id, target_type="user",
-            target_id=str(user.id), ip=ip, user_agent=user_agent,
+            action="user.login",
+            actor_user_id=user.id,
+            target_type="user",
+            target_id=str(user.id),
+            ip=ip,
+            user_agent=user_agent,
         )
         return await self._issue_token_pair(user, ip=ip, user_agent=user_agent)
 
@@ -157,7 +161,7 @@ class AuthService:
     ) -> TokenPair:
         try:
             payload = decode_purpose_token(mfa_token, "mfa")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise AuthenticationError("Invalid or expired MFA token", code="mfa_token_invalid") from exc
 
         user = await self.uow.users.get(uuid.UUID(payload["sub"]))
@@ -175,9 +179,7 @@ class AuthService:
         return await self._issue_token_pair(user, ip=ip, user_agent=user_agent)
 
     # ------------------------------------------------------------------ refresh / logout
-    async def refresh(
-        self, *, raw_refresh: str, ip: str | None = None, user_agent: str | None = None
-    ) -> TokenPair:
+    async def refresh(self, *, raw_refresh: str, ip: str | None = None, user_agent: str | None = None) -> TokenPair:
         stored = await self.uow.refresh_tokens.get_by_token(raw_refresh)
         if stored is None or not stored.is_active:
             raise AuthenticationError("Invalid or expired refresh token", code="refresh_invalid")
@@ -209,7 +211,7 @@ class AuthService:
     async def verify_email(self, *, token: str) -> None:
         try:
             payload = decode_purpose_token(token, "email_verify")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValidationAppError("Invalid or expired verification link", code="token_invalid") from exc
         user = await self.uow.users.get(uuid.UUID(payload["sub"]))
         if user is None:
@@ -231,7 +233,7 @@ class AuthService:
     async def reset_password(self, *, token: str, new_password: str) -> None:
         try:
             payload = decode_purpose_token(token, "password_reset")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             raise ValidationAppError("Invalid or expired reset link", code="token_invalid") from exc
         user = await self.uow.users.get(uuid.UUID(payload["sub"]))
         if user is None:
@@ -263,9 +265,7 @@ class AuthService:
         self.uow.mfa.add(cred)
 
         uri = totp_provisioning_uri(secret, account_name=user.email)
-        return MfaSetupResponse(
-            secret=secret, otpauth_uri=uri, qr_svg=_qr_svg(uri), recovery_codes=recovery
-        )
+        return MfaSetupResponse(secret=secret, otpauth_uri=uri, qr_svg=_qr_svg(uri), recovery_codes=recovery)
 
     async def enable_mfa(self, user: User, code: str) -> None:
         cred = await self.uow.mfa.get_pending_for_user(user.id)
@@ -329,9 +329,7 @@ class AuthService:
             membership = await self.uow.memberships.get_for_user_org(user.id, org_id)
         if membership is None:
             memberships = await self.uow.memberships.list_for_user(user.id)
-            membership = next(
-                (m for m in memberships if m.status == MembershipStatus.ACTIVE), None
-            )
+            membership = next((m for m in memberships if m.status == MembershipStatus.ACTIVE), None)
 
         scopes: list[str] = []
         resolved_org: str | None = None
@@ -340,7 +338,9 @@ class AuthService:
             scopes = sorted(membership.role.permission_codes)
 
         access = create_access_token(
-            subject=str(user.id), org_id=resolved_org, scopes=scopes,
+            subject=str(user.id),
+            org_id=resolved_org,
+            scopes=scopes,
             extra={"email": user.email, "sa": user.is_superadmin},
         )
 

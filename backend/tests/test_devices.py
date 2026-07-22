@@ -6,9 +6,7 @@ import httpx
 
 
 async def test_create_device_and_get_qr(client: httpx.AsyncClient, registered: dict) -> None:
-    created = await client.post(
-        "/api/v1/devices", json={"name": "My Phone"}, headers=registered["headers"]
-    )
+    created = await client.post("/api/v1/devices", json={"name": "My Phone"}, headers=registered["headers"])
     assert created.status_code == 201, created.text
     device_id = created.json()["id"]
     assert created.json()["name"] == "My Phone"
@@ -20,9 +18,7 @@ async def test_create_device_and_get_qr(client: httpx.AsyncClient, registered: d
     assert body["qr_svg"].startswith("<")
 
 
-async def test_connection_event_marks_connected(
-    client: httpx.AsyncClient, connected_device: dict
-) -> None:
+async def test_connection_event_marks_connected(client: httpx.AsyncClient, connected_device: dict) -> None:
     status = await client.get(
         f"/api/v1/devices/{connected_device['device_id']}/status",
         headers=connected_device["headers"],
@@ -32,9 +28,7 @@ async def test_connection_event_marks_connected(
     assert status.json()["phone"] == "14155550000"
 
 
-async def test_cross_tenant_device_not_visible(
-    client: httpx.AsyncClient, connected_device: dict
-) -> None:
+async def test_cross_tenant_device_not_visible(client: httpx.AsyncClient, connected_device: dict) -> None:
     # Register a *second*, unrelated org — it must not see the first org's device.
     import uuid
 
@@ -48,7 +42,5 @@ async def test_cross_tenant_device_not_visible(
         },
     )
     other_headers = {"Authorization": f"Bearer {other.json()['access_token']}"}
-    resp = await client.get(
-        f"/api/v1/devices/{connected_device['device_id']}", headers=other_headers
-    )
+    resp = await client.get(f"/api/v1/devices/{connected_device['device_id']}", headers=other_headers)
     assert resp.status_code == 404
