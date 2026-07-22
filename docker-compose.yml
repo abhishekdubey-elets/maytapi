@@ -1,0 +1,131 @@
+# Local development stack for OpenMaytapi.
+#   make up      -> build & start everything
+#   make migrate -> apply DB migrations
+#   make seed    -> seed plans + demo org/admin
+#
+# Production compose lives in deploy/compose/docker-compose.prod.yml.
+
+x-backend-env: &backend-env
+  env_file: [.env]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${OPENMAYTAPI_POSTGRES_USER:-openmaytapi}
+      POSTGRES_PASSWORD: ${OPENMAYTAPI_POSTGRES_PASSWORD:-openmaytapi}
+      POSTGRES_DB: ${OPENMAYTAPI_POSTGRES_DB:-openmaytapi}
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OPENMAYTAPI_POSTGRES_USER:-openmaytapi}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["6379:6379"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${OPENMAYTAPI_S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${OPENMAYTAPI_S3_SECRET_KEY:-minioadmin}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["miniodata:/data"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  createbuckets:
+    image: minio/mc:latest
+    depends_on:
+      minio: { condition: service_healthy }
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${OPENMAYTAPI_S3_ACCESS_KEY:-minioadmin} ${OPENMAYTAPI_S3_SECRET_KEY:-minioadmin};
+      mc mb -p local/${OPENMAYTAPI_S3_BUCKET:-openmaytapi-media} || true;
+      mc anonymous set download local/${OPENMAYTAPI_S3_BUCKET:-openmaytapi-media} || true;
+      exit 0;"
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    ports: ["1025:1025", "8025:8025"]
+
+  backend:
+    build: { context: ./backend, dockerfile: Dockerfile, target: dev }
+    <<: *backend-env
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes: ["./backend:/app"]
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build: { context: ./backend, dockerfile: Dockerfile, target: dev }
+    <<: *backend-env
+    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info", "-Q", "default,webhooks,bulk,media,usage,email"]
+    volumes: ["./backend:/app"]
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  beat:
+    build: { context: ./backend, dockerfile: Dockerfile, target: dev }
+    <<: *backend-env
+    command: ["celery", "-A", "app.workers.celery_app.celery", "beat", "-l", "info"]
+    volumes: ["./backend:/app"]
+    depends_on:
+      redis: { condition: service_healthy }
+
+  bridge:
+    build: { context: ./bridge, dockerfile: Dockerfile }
+    env_file: [.env]
+    command: ["node", "src/server.js"]
+    volumes: ["./bridge:/app", "bridgedata:/app/.sessions", "/app/node_modules"]
+    ports: ["9100:9100"]
+    depends_on:
+      redis: { condition: service_healthy }
+      backend: { condition: service_started }
+
+  frontend:
+    build: { context: ./frontend, dockerfile: Dockerfile, target: dev }
+    env_file: [.env]
+    command: ["npm", "run", "dev"]
+    volumes: ["./frontend:/app", "/app/node_modules", "/app/.next"]
+    ports: ["3000:3000"]
+    depends_on:
+      backend: { condition: service_started }
+
+  traefik:
+    image: traefik:v3.1
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+    ports: ["80:80", "8080:8080"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  bridgedata:
