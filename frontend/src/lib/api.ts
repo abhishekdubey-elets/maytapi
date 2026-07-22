@@ -1,0 +1,188 @@
+// Typed API client for the OpenMaytapi control plane.
+// Client-side only: tokens live in localStorage; a 401 triggers a single transparent refresh + retry.
+
+import type {
+  ApiKey,
+  ApiKeyCreated,
+  Device,
+  MeResponse,
+  Member,
+  Message,
+  MfaChallenge,
+  Overview,
+  Page,
+  Plan,
+  QrResponse,
+  Subscription,
+  Timeseries,
+  TokenPair,
+  Usage,
+  WebhookDelivery,
+  WebhookEndpoint,
+  WebhookEndpointCreated,
+} from './types';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1';
+
+const KEYS = { access: 'om_access', refresh: 'om_refresh', org: 'om_org' } as const;
+
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  details: Record<string, unknown>;
+  constructor(message: string, code: string, status: number, details: Record<string, unknown> = {}) {
+    super(message);
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+// --- token storage ---
+export const tokens = {
+  get access() {
+    return typeof window === 'undefined' ? null : localStorage.getItem(KEYS.access);
+  },
+  get refresh() {
+    return typeof window === 'undefined' ? null : localStorage.getItem(KEYS.refresh);
+  },
+  get org() {
+    return typeof window === 'undefined' ? null : localStorage.getItem(KEYS.org);
+  },
+  setPair(pair: TokenPair) {
+    localStorage.setItem(KEYS.access, pair.access_token);
+    localStorage.setItem(KEYS.refresh, pair.refresh_token);
+  },
+  setOrg(orgId: string) {
+    localStorage.setItem(KEYS.org, orgId);
+  },
+  clear() {
+    localStorage.removeItem(KEYS.access);
+    localStorage.removeItem(KEYS.refresh);
+    localStorage.removeItem(KEYS.org);
+  },
+};
+
+let refreshing: Promise<boolean> | null = null;
+
+async function doRefresh(): Promise<boolean> {
+  const rt = tokens.refresh;
+  if (!rt) return false;
+  try {
+    const resp = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    if (!resp.ok) return false;
+    tokens.setPair((await resp.json()) as TokenPair);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface RequestOpts {
+  body?: unknown;
+  auth?: boolean;
+  headers?: Record<string, string>;
+  raw?: boolean;
+  _retried?: boolean;
+}
+
+async function request<T>(method: string, path: string, opts: RequestOpts = {}): Promise<T> {
+  const { body, auth = true, headers = {}, raw = false } = opts;
+  const h: Record<string, string> = { ...headers };
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) h['Content-Type'] = 'application/json';
+  if (auth && tokens.access) h['Authorization'] = `Bearer ${tokens.access}`;
+  if (auth && tokens.org) h['X-Org-Id'] = tokens.org;
+
+  const resp = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: h,
+    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+  });
+
+  if (resp.status === 401 && auth && !opts._retried) {
+    refreshing = refreshing || doRefresh();
+    const ok = await refreshing;
+    refreshing = null;
+    if (ok) return request<T>(method, path, { ...opts, _retried: true });
+    tokens.clear();
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+      window.location.href = '/login';
+    }
+  }
+
+  if (raw) return resp as unknown as T;
+  const text = await resp.text();
+  const data = text ? JSON.parse(text) : {};
+  if (!resp.ok) {
+    const err = data?.error || {};
+    throw new ApiError(err.message || resp.statusText, err.code || 'error', resp.status, err.details || {});
+  }
+  return data as T;
+}
+
+export const api = {
+  // --- auth ---
+  register: (b: { email: string; password: string; full_name: string; organization_name: string }) =>
+    request<TokenPair>('POST', '/auth/register', { body: b, auth: false }),
+  login: (b: { email: string; password: string }) =>
+    request<TokenPair | MfaChallenge>('POST', '/auth/login', { body: b, auth: false }),
+  verifyMfa: (b: { mfa_token: string; code: string }) =>
+    request<TokenPair>('POST', '/auth/mfa/verify', { body: b, auth: false }),
+  logout: (refresh_token: string) => request('POST', '/auth/logout', { body: { refresh_token }, auth: false }),
+  me: () => request<MeResponse>('GET', '/auth/me'),
+  mfaSetup: () => request<{ secret: string; otpauth_uri: string; qr_svg: string; recovery_codes: string[] }>('POST', '/auth/mfa/setup'),
+  mfaEnable: (code: string) => request('POST', '/auth/mfa/enable', { body: { mfa_token: '', code } }),
+  mfaDisable: () => request('POST', '/auth/mfa/disable'),
+
+  // --- orgs ---
+  listOrgs: () => request<{ id: string; name: string; slug: string }[]>('GET', '/orgs'),
+  members: () => request<Member[]>('GET', '/orgs/current/members'),
+  invite: (b: { email: string; role: string }) => request('POST', '/orgs/current/invitations', { body: b }),
+
+  // --- devices ---
+  devices: () => request<Device[]>('GET', '/devices'),
+  createDevice: (name: string) => request<Device>('POST', '/devices', { body: { name } }),
+  device: (id: string) => request<Device>('GET', `/devices/${id}`),
+  deleteDevice: (id: string) => request('DELETE', `/devices/${id}`),
+  deviceQr: (id: string) => request<QrResponse>('GET', `/devices/${id}/qr`),
+  reconnectDevice: (id: string) => request('POST', `/devices/${id}/reconnect`),
+  logoutDevice: (id: string) => request('POST', `/devices/${id}/logout`),
+
+  // --- messages ---
+  sendMessage: (b: { device_id: string; to: string; text: string }) =>
+    request<Message>('POST', '/messages/sendMessage', { body: b }),
+  messages: (params: Record<string, string | undefined> = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
+    return request<Page<Message>>('GET', `/messages?${q.toString()}`);
+  },
+
+  // --- api keys ---
+  apiKeys: () => request<ApiKey[]>('GET', '/apikeys'),
+  createApiKey: (b: { name: string; scopes: string[] }) => request<ApiKeyCreated>('POST', '/apikeys', { body: b }),
+  rotateApiKey: (id: string) => request<ApiKeyCreated>('POST', `/apikeys/${id}/rotate`),
+  revokeApiKey: (id: string) => request('DELETE', `/apikeys/${id}`),
+
+  // --- webhooks ---
+  webhookEndpoints: () => request<WebhookEndpoint[]>('GET', '/webhooks/endpoints'),
+  createWebhook: (b: { url: string; events: string[] }) =>
+    request<WebhookEndpointCreated>('POST', '/webhooks/endpoints', { body: b }),
+  deleteWebhook: (id: string) => request('DELETE', `/webhooks/endpoints/${id}`),
+  testWebhook: (id: string) => request('POST', `/webhooks/endpoints/${id}/test`),
+  webhookDeliveries: () => request<Page<WebhookDelivery>>('GET', '/webhooks/deliveries'),
+
+  // --- analytics / usage ---
+  overview: () => request<Overview>('GET', '/analytics/overview'),
+  timeseries: (metric: string, days = 30) =>
+    request<Timeseries>('GET', `/analytics/timeseries?metric=${metric}&days=${days}`),
+  usage: () => request<Usage>('GET', '/usage'),
+
+  // --- billing ---
+  plans: () => request<Plan[]>('GET', '/billing/plans'),
+  subscription: () => request<Subscription>('GET', '/billing/subscription'),
+  checkout: (plan_code: string) => request<{ checkout_url: string }>('POST', '/billing/checkout', { body: { plan_code } }),
+};

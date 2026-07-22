@@ -57,7 +57,17 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
 **Phase 4 workers + bridge is complete.** Full WhatsApp runtime verification happens under Docker/CI.
 
 ## Phase 3 — Frontend dashboard
-- ⏳ Next.js app, auth flow, device QR, message console, analytics, billing
+- ✅ Next.js 14 (App Router) + TypeScript + Tailwind + TanStack Query + dark mode (`frontend/`)
+- ✅ API client with transparent token refresh (`src/lib/api.ts`), auth context, realtime WS hook
+- ✅ Auth: **login, register, 2FA verify**; dashboard shell (sidebar, topbar, org switcher, theme toggle)
+- ✅ Pages: **dashboard** (KPI tiles + chart), **devices** (QR login over **WebSocket**), **messages**
+     (send + browse), **webhooks** (endpoints + deliveries), **api-keys** (scoped, reveal-once),
+     **analytics**, **usage** (meters), **billing** (plans + checkout), **team** (invite), **settings** (2FA)
+- ✅ **Verified: `tsc --noEmit` clean + `next build` succeeds (17 routes, production build)**
+- ⏳ Secondary pages: media browser, audit-log viewer, super-admin panel
+- ℹ️ Bumped Next to 14.2.35 (patched the flagged advisory)
+
+**Phase 3 dashboard is functional and builds for production.**
 
 ## Phase 5 — Billing
 - ⏳ Stripe gateway, plans sync, checkout, portal, usage metering, invoice webhooks

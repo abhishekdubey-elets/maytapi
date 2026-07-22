@@ -81,10 +81,30 @@ jobs:
       - name: Syntax check
         run: for f in src/*.js; do node --check "$f"; done
 
+  frontend:
+    name: Frontend (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest
-    needs: [backend, bridge]
+    needs: [backend, bridge, frontend]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -100,6 +120,14 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./bridge
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          target: prod
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
