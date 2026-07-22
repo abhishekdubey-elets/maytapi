@@ -98,6 +98,13 @@ export interface Message {
   created_at: string;
 }
 
+export interface MessageAccepted {
+  message_id: string;
+  wa_message_id: string | null;
+  status: string;
+  to: string;
+}
+
 export interface Page<T> {
   data: T[];
   next_cursor: string | null;

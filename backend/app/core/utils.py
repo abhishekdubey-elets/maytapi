@@ -7,6 +7,34 @@ import secrets
 import unicodedata
 
 import phonenumbers
+import qrcode
+
+
+def qr_svg(data: str, *, box: int = 8, border: int = 2) -> str:
+    """Render ``data`` as a clean, inline-renderable SVG QR code.
+
+    Built by hand from the QR matrix so the output uses the default SVG namespace and plain ``<rect>``
+    elements — NOT qrcode's ``SvgImage`` factory, which emits ``svg:``-prefixed tags + an XML declaration
+    that a browser's HTML parser refuses to render when injected via ``dangerouslySetInnerHTML``.
+    """
+    qr = qrcode.QRCode(border=border, box_size=box, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(data)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    n = len(matrix)
+    size = n * box
+    rects = [
+        f'<rect x="{x * box}" y="{y * box}" width="{box}" height="{box}"/>'
+        for y, row in enumerate(matrix)
+        for x, cell in enumerate(row)
+        if cell
+    ]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" '
+        f'width="{size}" height="{size}" shape-rendering="crispEdges">'
+        f'<rect width="{size}" height="{size}" fill="#ffffff"/>'
+        f'<g fill="#000000">{"".join(rects)}</g></svg>'
+    )
 
 
 def slugify(value: str, *, max_length: int = 60) -> str:
@@ -45,8 +73,13 @@ def normalize_phone(value: str, *, default_region: str | None = None) -> str:
 
 
 def to_whatsapp_jid(value: str) -> str:
-    """Resolve a recipient to a WhatsApp JID."""
+    """Resolve a recipient to a WhatsApp JID.
+
+    Any value that is already a JID (contains ``@`` — individual ``@s.whatsapp.net``, group ``@g.us``, or the
+    newer privacy ``@lid`` address) is passed through unchanged, so replies to a chat address work regardless
+    of its form. A bare number is normalized to an individual JID.
+    """
     value = value.strip()
-    if value.endswith(("@g.us", "@s.whatsapp.net")):
+    if "@" in value:
         return value
     return f"{normalize_phone(value)}@s.whatsapp.net"

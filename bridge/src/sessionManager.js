@@ -8,7 +8,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import axios from 'axios';
 import pino from 'pino';
-import { rm } from 'fs/promises';
+import { rm, readFile, writeFile, readdir } from 'fs/promises';
 import { join } from 'path';
 
 import { config } from './config.js';
@@ -47,7 +47,10 @@ export async function startSession(deviceId, orgId) {
   const existing = sessions.get(deviceId);
   if (existing?.sock && existing.status === 'connected') return getStatus(deviceId);
 
+  const prev = sessions.get(deviceId);
   const { state, saveCreds } = await useEncryptedAuthState(credsDir(deviceId));
+  // Remember the org so the session can be auto-restored (with saved creds) after a bridge restart.
+  await writeFile(join(credsDir(deviceId), 'meta.json'), JSON.stringify({ orgId, deviceId })).catch(() => {});
   const { version } = await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({
@@ -61,7 +64,8 @@ export async function startSession(deviceId, orgId) {
     generateHighQualityLinkPreview: false,
   });
 
-  const session = { sock, orgId, status: 'connecting', phone: null, jid: null, qr: null, stopping: false, heartbeat: null };
+  // Carry the previous QR forward so a reconnect doesn't briefly expose a null QR (avoids churn/flicker).
+  const session = { sock, orgId, status: 'connecting', phone: null, jid: null, qr: prev?.qr || null, stopping: false, heartbeat: null };
   sessions.set(deviceId, session);
 
   sock.ev.on('creds.update', saveCreds);
@@ -269,6 +273,37 @@ export async function markRead(deviceId, chatJid, messageIds) {
   return { ok: true };
 }
 
+export async function listGroups(deviceId) {
+  const session = sessions.get(deviceId);
+  if (!session?.sock || session.status !== 'connected') return [];
+  try {
+    const groups = await session.sock.groupFetchAllParticipating();
+    return Object.values(groups || {}).map((g) => ({
+      id: g.id,
+      subject: g.subject || g.id,
+      size: Array.isArray(g.participants) ? g.participants.length : 0,
+    }));
+  } catch (err) {
+    logger.warn({ err: err.message, deviceId }, 'listGroups failed');
+    return [];
+  }
+}
+
+export async function createGroup(deviceId, subject, participants) {
+  const session = sessions.get(deviceId);
+  if (!session?.sock || session.status !== 'connected') {
+    const err = new Error('device not connected');
+    err.statusCode = 409;
+    throw err;
+  }
+  const result = await session.sock.groupCreate(subject, participants || []);
+  return {
+    id: result?.id,
+    subject: result?.subject || subject,
+    size: Array.isArray(result?.participants) ? result.participants.length : 0,
+  };
+}
+
 export function healthSummary() {
   return {
     ok: true,
@@ -276,4 +311,31 @@ export function healthSummary() {
     sessions: sessions.size,
     connected: [...sessions.values()].filter((s) => s.status === 'connected').length,
   };
+}
+
+// On boot, reconnect any device that has persisted (authenticated) credentials — no QR re-scan needed.
+export async function restoreSessions() {
+  let entries;
+  try {
+    entries = await readdir(config.sessionsDir, { withFileTypes: true });
+  } catch {
+    return; // no sessions dir yet
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const deviceId = entry.name;
+    try {
+      await readFile(join(config.sessionsDir, deviceId, 'creds.json')); // throws if the device never authed
+      let orgId;
+      try {
+        orgId = JSON.parse(await readFile(join(config.sessionsDir, deviceId, 'meta.json'), 'utf-8')).orgId;
+      } catch {
+        /* meta optional */
+      }
+      logger.info({ deviceId }, 'restoring persisted session');
+      await startSession(deviceId, orgId);
+    } catch {
+      /* no creds — nothing to restore */
+    }
+  }
 }

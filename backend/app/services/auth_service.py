@@ -10,8 +10,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import qrcode
-import qrcode.image.svg
 
 from app.core.config import settings
 from app.core.errors import AuthenticationError, ConflictError, NotFoundError, ValidationAppError
@@ -364,10 +362,7 @@ class AuthService:
 
 
 def _qr_svg(data: str) -> str:
-    """Render an otpauth URI to an inline SVG string for the dashboard."""
-    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgImage)
-    import io
+    """Render an otpauth URI to an inline, browser-renderable SVG (see ``core.utils.qr_svg``)."""
+    from app.core.utils import qr_svg
 
-    buf = io.BytesIO()
-    img.save(buf)
-    return buf.getvalue().decode()
+    return qr_svg(data)

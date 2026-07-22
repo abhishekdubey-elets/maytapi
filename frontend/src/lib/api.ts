@@ -8,6 +8,7 @@ import type {
   MeResponse,
   Member,
   Message,
+  MessageAccepted,
   MfaChallenge,
   Overview,
   Page,
@@ -155,11 +156,15 @@ export const api = {
 
   // --- messages ---
   sendMessage: (b: { device_id: string; to: string; text: string }) =>
-    request<Message>('POST', '/messages/sendMessage', { body: b }),
+    request<MessageAccepted>('POST', '/messages/sendMessage', { body: b }),
   messages: (params: Record<string, string | undefined> = {}) => {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
     return request<Page<Message>>('GET', `/messages?${q.toString()}`);
   },
+  conversations: (deviceId?: string) =>
+    request<Message[]>('GET', `/messages/conversations${deviceId ? `?device_id=${deviceId}` : ''}`),
+  groups: (deviceId: string) =>
+    request<{ id: string; subject: string; size: number }[]>('GET', `/messages/groups?device_id=${deviceId}`),
 
   // --- api keys ---
   apiKeys: () => request<ApiKey[]>('GET', '/apikeys'),

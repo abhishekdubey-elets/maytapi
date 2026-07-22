@@ -48,5 +48,8 @@ class FakeBridge:
         self.read.append((str(device_id), chat_jid, message_ids))
         return {"ok": True}
 
+    async def list_groups(self, device_id: uuid.UUID) -> list[dict]:
+        return []
+
     async def health(self) -> dict:
         return {"ok": True, "sessions": len(self.created)}

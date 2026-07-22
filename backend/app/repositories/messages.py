@@ -24,6 +24,23 @@ class MessageRepository(OrgScopedRepository[Message]):
         stmt = select(Message).where(Message.device_id == device_id, Message.wa_message_id == wa_message_id)
         return await self._one(stmt)
 
+    async def list_conversations(
+        self, organization_id: uuid.UUID, *, device_id: uuid.UUID | None = None, limit: int = 100
+    ) -> list[Message]:
+        """Return the latest message per chat (the conversation list), most-recent chat first.
+
+        Uses PostgreSQL ``DISTINCT ON (chat_jid)`` to collapse each chat to its newest message.
+        """
+        stmt = select(Message).where(
+            Message.organization_id == organization_id, Message.chat_jid.isnot(None)
+        )
+        if device_id is not None:
+            stmt = stmt.where(Message.device_id == device_id)
+        stmt = stmt.distinct(Message.chat_jid).order_by(Message.chat_jid, Message.created_at.desc())
+        rows = list(await self._all(stmt))
+        rows.sort(key=lambda m: m.created_at, reverse=True)
+        return rows[:limit]
+
     async def paginate(
         self,
         organization_id: uuid.UUID,

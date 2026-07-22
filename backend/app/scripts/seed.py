@@ -19,7 +19,9 @@ from app.services.bootstrap import bootstrap_all
 
 logger = get_logger("seed")
 
-DEMO_EMAIL = "admin@demo.local"
+# Use a real, non-reserved TLD — EmailStr (email-validator) rejects `.local`/`.localhost`/etc.,
+# which would otherwise let seeding create an account that can never log in through the API.
+DEMO_EMAIL = "admin@openmaytapi.com"
 DEMO_PASSWORD = "ChangeMe!123"
 
 

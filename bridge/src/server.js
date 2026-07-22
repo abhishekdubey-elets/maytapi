@@ -12,7 +12,10 @@ import {
   sendMessage,
   setPresence,
   markRead,
+  listGroups,
+  createGroup,
   healthSummary,
+  restoreSessions,
 } from './sessionManager.js';
 
 const app = express();
@@ -92,10 +95,29 @@ app.post(
   }),
 );
 
+app.get(
+  '/sessions/:deviceId/groups',
+  wrap(async (req, res) => {
+    const groups = await listGroups(req.params.deviceId);
+    return res.json({ groups });
+  }),
+);
+
+app.post(
+  '/sessions/:deviceId/groups',
+  wrap(async (req, res) => {
+    const { subject, participants } = req.body || {};
+    if (!subject) return res.status(400).json({ error: 'subject required' });
+    return res.json(await createGroup(req.params.deviceId, subject, participants || []));
+  }),
+);
+
 app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 
 const server = app.listen(config.port, () => {
   logger.info({ port: config.port, controlPlane: config.controlPlaneUrl }, 'bridge listening');
+  // Reconnect any previously-authenticated devices so a restart is transparent.
+  restoreSessions().catch((err) => logger.warn({ err: err.message }, 'restoreSessions failed'));
 });
 
 for (const sig of ['SIGTERM', 'SIGINT']) {

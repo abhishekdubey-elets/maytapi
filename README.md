@@ -68,7 +68,7 @@ Then open:
 - API docs (ReDoc): <http://localhost:8000/redoc>
 - Traefik dashboard: <http://localhost:8080>
 
-Log in with the seeded admin (`admin@demo.local` / `ChangeMe!123`), open **Devices → Add device**, scan the
+Log in with the seeded admin (`admin@openmaytapi.com` / `ChangeMe!123`), open **Devices → Add device**, scan the
 QR with WhatsApp on your phone, and send your first message:
 
 ```bash

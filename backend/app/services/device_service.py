@@ -6,14 +6,12 @@ reconnect, logout, delete, plus applying inbound bridge connection/QR events to 
 
 from __future__ import annotations
 
-import io
+import asyncio
 import uuid
-
-import qrcode
-import qrcode.image.svg
 
 from app.core.errors import QuotaExceededError
 from app.core.logging import get_logger
+from app.core.utils import qr_svg as _qr_svg
 from app.db.uow import UnitOfWork
 from app.domain.enums import DeviceStatus, EventType, SessionState
 from app.infra.bridge import BridgeClient, get_bridge_client
@@ -56,10 +54,39 @@ class DeviceService:
         return device
 
     async def get_qr(self, device: Device) -> QrResponse:
-        """Fetch the current QR (or connection state) for a device from the bridge."""
+        """Fetch the current QR (or connection state) for a device from the bridge.
+
+        Self-healing: if the bridge has no active QR (session never started, or Baileys gave up on an
+        unscanned code and the socket closed), (re)start the session and wait briefly for a fresh QR. This
+        makes a simple ``GET /qr`` poll enough to always surface a scannable code.
+        """
         if device.status == DeviceStatus.CONNECTED:
             return QrResponse(device_id=device.id, status=device.status, message="Device already connected")
+
         status = await self.bridge.get_session(device.id)
+
+        # Self-heal ONLY a fully-dead session (bridge has no socket at all) and at most once per 20s. We must
+        # never restart a session that is merely 'qr'/'connecting' — doing so orphans the QR the user is
+        # about to scan (session churn) and the pairing silently fails.
+        if not status.qr and (status.status or "disconnected") == "disconnected":
+            may_restart = False
+            try:
+                from app.infra.redis import idempotency_set
+
+                may_restart = await idempotency_set(f"qr-restart:{device.id}", "1", ttl_seconds=20)
+            except Exception:  # noqa: BLE001
+                may_restart = False
+            if may_restart:
+                try:
+                    await self.bridge.create_session(device.id, device.organization_id)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("bridge_qr_restart_failed", device_id=str(device.id), error=str(exc))
+                for _ in range(10):  # up to ~4s for Baileys to emit the first QR
+                    await asyncio.sleep(0.4)
+                    status = await self.bridge.get_session(device.id)
+                    if status.qr or status.status == "connected":
+                        break
+
         qr_svg = _qr_svg(status.qr) if status.qr else None
         return QrResponse(
             device_id=device.id,
@@ -67,6 +94,7 @@ class DeviceService:
             qr=status.qr,
             qr_svg=qr_svg,
             expires_in=60 if status.qr else None,
+            message=None if status.qr else "Starting session — the QR will appear shortly.",
         )
 
     async def reconnect(self, device: Device) -> None:
@@ -157,13 +185,6 @@ class DeviceService:
                 code="device_limit",
                 details={"limit": sub.plan.max_devices, "current": active},
             )
-
-
-def _qr_svg(data: str) -> str:
-    img = qrcode.make(data, image_factory=qrcode.image.svg.SvgImage, box_size=8, border=2)
-    buf = io.BytesIO()
-    img.save(buf)
-    return buf.getvalue().decode()
 
 
 # Convenience for callers/tests that want the connection event type constant.

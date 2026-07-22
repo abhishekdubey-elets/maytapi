@@ -14,7 +14,7 @@ from datetime import UTC, date, datetime
 
 from app.core.errors import DeviceNotConnectedError, QuotaExceededError, ValidationAppError
 from app.core.logging import get_logger
-from app.core.utils import to_whatsapp_jid
+from app.core.utils import to_whatsapp_jid as _raw_to_whatsapp_jid
 from app.db.uow import UnitOfWork
 from app.domain.enums import (
     DeviceStatus,
@@ -51,6 +51,18 @@ from app.schemas.message import (
 )
 
 logger = get_logger("message")
+
+
+def to_whatsapp_jid(to: str) -> str:
+    """Resolve a recipient to a WhatsApp JID, turning an invalid number into a clean 422 (not a 500)."""
+    try:
+        return _raw_to_whatsapp_jid(to)
+    except ValueError as exc:
+        raise ValidationAppError(
+            "Invalid phone number. Use full international format with country code and no '+', "
+            "e.g. 919667008309 for India.",
+            code="invalid_phone",
+        ) from exc
 
 
 class MessageService:
@@ -168,6 +180,16 @@ class MessageService:
     async def list_messages(self, org_id: uuid.UUID, **filters: object):
         return await self.uow.messages.paginate(org_id, **filters)  # type: ignore[arg-type]
 
+    async def list_conversations(
+        self, org_id: uuid.UUID, *, device_id: uuid.UUID | None = None
+    ) -> list[Message]:
+        return await self.uow.messages.list_conversations(org_id, device_id=device_id)
+
+    async def list_groups(self, org_id: uuid.UUID, device_id: uuid.UUID) -> list[dict]:
+        """List the WhatsApp groups the device participates in (via the bridge)."""
+        device = await self._connected_device(org_id, device_id)
+        return await self.bridge.list_groups(device.id)
+
     async def get_message(self, org_id: uuid.UUID, message_id: uuid.UUID) -> Message:
         return await self.uow.messages.get_for_org_or_404(message_id, org_id)
 
@@ -271,9 +293,25 @@ class MessageService:
 
             raise NotFoundError("Device not found")
         if device.status != DeviceStatus.CONNECTED:
-            raise DeviceNotConnectedError(
-                f"Device is {device.status}, not connected", details={"status": device.status}
-            )
+            # The connection.update event can be lost (e.g. the control plane was briefly down when the phone
+            # linked), leaving the device row stale. Reconcile against the bridge's ground truth before
+            # rejecting: if the session is actually connected, sync the row and proceed.
+            try:
+                live = await self.bridge.get_session(device.id)
+            except Exception:  # noqa: BLE001
+                live = None
+            if live is not None and live.status == "connected":
+                device.status = DeviceStatus.CONNECTED
+                device.last_seen_at = datetime.now(UTC)
+                if live.phone:
+                    device.phone_number = live.phone.lstrip("+")
+                if live.wa_jid:
+                    device.wa_jid = live.wa_jid
+                await self.uow.commit()
+            else:
+                raise DeviceNotConnectedError(
+                    f"Device is {device.status}, not connected", details={"status": device.status}
+                )
         return device
 
     async def _check_quota(self, org_id: uuid.UUID) -> None:

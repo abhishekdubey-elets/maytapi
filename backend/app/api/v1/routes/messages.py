@@ -200,6 +200,27 @@ async def list_messages(
     )
 
 
+@router.get("/conversations", response_model=list[MessagePublic])
+async def list_conversations(
+    ctx: OrgContext = Depends(_READ),
+    uow: UnitOfWork = Depends(get_uow),
+    device_id: uuid.UUID | None = None,
+) -> list[MessagePublic]:
+    """Latest message per chat — the conversation list for the inbox UI."""
+    convos = await MessageService(uow).list_conversations(ctx.org_id, device_id=device_id)
+    return [MessagePublic.model_validate(m) for m in convos]
+
+
+@router.get("/groups")
+async def list_groups(
+    device_id: uuid.UUID,
+    ctx: OrgContext = Depends(_READ),
+    uow: UnitOfWork = Depends(get_uow),
+) -> list[dict]:
+    """WhatsApp groups the device participates in (id, subject, size)."""
+    return await MessageService(uow).list_groups(ctx.org_id, device_id)
+
+
 @router.get("/{message_id}", response_model=MessagePublic)
 async def get_message(
     message_id: uuid.UUID,

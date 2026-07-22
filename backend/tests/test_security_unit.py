@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 
 from app.core import security
-from app.core.utils import normalize_phone, slugify, to_whatsapp_jid
+from app.core.utils import normalize_phone, qr_svg, slugify, to_whatsapp_jid
 
 
 def test_password_hash_roundtrip() -> None:
@@ -73,3 +73,14 @@ def test_phone_and_jid_helpers() -> None:
     assert to_whatsapp_jid("12024561111@s.whatsapp.net") == "12024561111@s.whatsapp.net"
     assert to_whatsapp_jid("120363000000000000@g.us").endswith("@g.us")
     assert slugify("My Cool Örg!") == "my-cool-org"
+
+
+def test_qr_svg_is_browser_renderable() -> None:
+    # Must be inline-HTML renderable: default SVG namespace, plain <rect> tags, no `svg:` prefix and no
+    # XML declaration (the qrcode SvgImage factory produced all three, which browsers won't render).
+    svg = qr_svg("2@some-whatsapp-qr-payload")
+    assert svg.startswith("<svg ")
+    assert 'xmlns="http://www.w3.org/2000/svg"' in svg
+    assert "<svg:" not in svg
+    assert "<?xml" not in svg
+    assert svg.count("<rect") > 10

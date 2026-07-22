@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import base64
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, PostgresDsn, RedisDsn, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Environment = Literal["development", "staging", "production", "test"]
 
@@ -107,8 +107,10 @@ class Settings(BaseSettings):
     prometheus_enabled: bool = True
 
     # --- Networking ---
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
-    trusted_hosts: list[str] = Field(default_factory=lambda: ["*"])
+    # NoDecode: values come from env as comma-separated strings, parsed by _split_csv below — without it
+    # pydantic-settings would try to JSON-decode them and reject a bare "http://localhost:3000".
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"])
+    trusted_hosts: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
     default_rate_limit_per_min: int = 120
 
     # ------------------------------------------------------------------ validators
