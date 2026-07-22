@@ -12,19 +12,26 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
 - ✅ Bridge protocol contract (`docs/BRIDGE_PROTOCOL.md`)
 
 ## Phase 2 — Backend control plane
-- ✅ Project scaffolding (`pyproject.toml`, tooling, Dockerfile)
-- ✅ Settings/config (`app/core/config.py`)
-- ✅ Security primitives: Argon2 hashing, JWT, API-key hash, envelope encryption (`app/core/security.py`)
-- ✅ Structured logging + request context (`app/core/logging.py`)
-- ✅ Async SQLAlchemy 2 engine + session + Base (`app/db`)
-- ✅ Domain enums + value objects (`app/domain`)
-- ✅ ORM models — all entities (`app/models`)
+- ✅ Project scaffolding (`pyproject.toml`, tooling, multi-stage `Dockerfile`)
+- ✅ Settings/config with validation (`app/core/config.py`)
+- ✅ Security primitives: Argon2id password + API-key hashing, JWT access/refresh, purpose tokens,
+     Fernet envelope encryption, TOTP, HMAC webhook signatures (`app/core/security.py`) — **verified**
+- ✅ Structured logging + correlation context (`app/core/logging.py`)
+- ✅ Error model + exception handlers (`app/core/errors.py`)
+- ✅ Async SQLAlchemy 2 engine + session + Base/mixins (`app/db`)
+- ✅ Domain enums + RBAC permission catalog (`app/domain`) — **RBAC self-consistency verified**
+- ✅ ORM models — all 24 entities (`app/models`)
 - ✅ Repository pattern + Unit of Work (`app/repositories`, `app/db/uow.py`)
-- ✅ Pydantic v2 schemas (auth, org, device, message, webhook, apikey)
-- ✅ Auth service + JWT/refresh/2FA + RBAC deps (`app/services/auth`, `app/api/deps.py`)
-- 🚧 API routers: health/auth/orgs/apikeys done; devices/messages/webhooks/media wired to services
-- 🚧 Bridge client (`app/infra/bridge`) — HTTP client + event ingest
-- ⏳ Alembic baseline migration (generated after models freeze)
+- ✅ Pydantic v2 schemas (common, auth, organization)
+- ✅ Auth service: register→org+trial, login, 2FA (TOTP+recovery), rotating refresh, email verify,
+     password reset (`app/services/auth_service.py`)
+- ✅ RBAC + API-key dependencies (`app/api/deps.py`); bootstrap seed (`app/services/bootstrap.py`)
+- ✅ Routers: **health** (`/health`, `/health/ready`, `/version`, `/metrics`) + **auth** (13 endpoints)
+- ✅ App factory: request-id, CORS, trusted-host, gzip, security headers, Prometheus, Sentry (`app/main.py`)
+- ✅ Alembic async env + seed + OpenAPI-export scripts
+- ⏳ **Next:** org/member/apikey/device/message/media/webhook/bulk/analytics/billing routers +
+     their services, the bridge client, and the Alembic baseline migration
+- ℹ️ All modules byte-compile; runtime boot requires `pip install` + Postgres/Redis (via `make up`)
 
 ## Phase 3 — Frontend dashboard
 - ⏳ Next.js app, auth flow, device QR, message console, analytics, billing
