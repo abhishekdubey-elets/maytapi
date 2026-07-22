@@ -165,6 +165,19 @@ export const api = {
     request<Message[]>('GET', `/messages/conversations${deviceId ? `?device_id=${deviceId}` : ''}`),
   groups: (deviceId: string) =>
     request<{ id: string; subject: string; size: number }[]>('GET', `/messages/groups?device_id=${deviceId}`),
+  createGroup: (b: {
+    device_id: string;
+    name: string;
+    members: { phone: string; first_name?: string; last_name?: string }[];
+    message?: string;
+    min_delay_seconds: number;
+    max_delay_seconds: number;
+  }) =>
+    request<{ id: string; subject: string; total: number; added_now: number; pending: number; invalid: string[] }>(
+      'POST',
+      '/messages/groups',
+      { body: b },
+    ),
 
   // --- api keys ---
   apiKeys: () => request<ApiKey[]>('GET', '/apikeys'),

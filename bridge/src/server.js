@@ -106,9 +106,16 @@ app.get(
 app.post(
   '/sessions/:deviceId/groups',
   wrap(async (req, res) => {
-    const { subject, participants } = req.body || {};
-    if (!subject) return res.status(400).json({ error: 'subject required' });
-    return res.json(await createGroup(req.params.deviceId, subject, participants || []));
+    const { subject, participants, message, min_delay_ms, max_delay_ms } = req.body || {};
+    const result = await createGroup(
+      req.params.deviceId,
+      subject,
+      participants || [],
+      message,
+      min_delay_ms || 0,
+      max_delay_ms || 0,
+    );
+    return res.json(result);
   }),
 );
 

@@ -18,6 +18,8 @@ from app.domain.permissions import Permission
 from app.schemas.common import Message as Ack
 from app.schemas.common import Page
 from app.schemas.message import (
+    GroupCreatedResponse,
+    GroupCreateRequest,
     MarkReadRequest,
     MessageAccepted,
     MessagePublic,
@@ -219,6 +221,16 @@ async def list_groups(
 ) -> list[dict]:
     """WhatsApp groups the device participates in (id, subject, size)."""
     return await MessageService(uow).list_groups(ctx.org_id, device_id)
+
+
+@router.post("/groups", response_model=GroupCreatedResponse, status_code=status.HTTP_201_CREATED)
+async def create_group(
+    body: GroupCreateRequest,
+    ctx: OrgContext = Depends(_SEND),
+    uow: UnitOfWork = Depends(get_uow),
+) -> GroupCreatedResponse:
+    """Create a WhatsApp group, add members (paced by the per-member delay), and post the welcome message."""
+    return await MessageService(uow).create_group(ctx.org_id, body)
 
 
 @router.get("/{message_id}", response_model=MessagePublic)

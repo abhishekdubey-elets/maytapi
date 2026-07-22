@@ -36,6 +36,8 @@ from app.infra.storage.base import build_object_key
 from app.models.device import Device
 from app.models.message import Media, Message
 from app.schemas.message import (
+    GroupCreatedResponse,
+    GroupCreateRequest,
     MediaInput,
     MessageAccepted,
     SendAudioRequest,
@@ -189,6 +191,51 @@ class MessageService:
         """List the WhatsApp groups the device participates in (via the bridge)."""
         device = await self._connected_device(org_id, device_id)
         return await self.bridge.list_groups(device.id)
+
+    async def create_group(self, org_id: uuid.UUID, data: GroupCreateRequest) -> GroupCreatedResponse:
+        """Create a WhatsApp group, add members (paced by the bridge), and post the welcome message."""
+        device = await self._connected_device(org_id, data.device_id)
+        valid: list[str] = []
+        invalid: list[str] = []
+        for member in data.members:
+            try:
+                valid.append(to_whatsapp_jid(member.phone))
+            except ValidationAppError:
+                invalid.append(member.phone)
+        if not valid:
+            raise ValidationAppError(
+                "No valid phone numbers to add — use full international format (e.g. 919667008309).",
+                code="no_valid_members",
+                details={"invalid": invalid},
+            )
+        result = await self.bridge.create_group(
+            device.id,
+            subject=data.name,
+            participants=valid,
+            message=data.message,
+            min_delay_ms=data.min_delay_seconds * 1000,
+            max_delay_ms=data.max_delay_seconds * 1000,
+        )
+        self.uow.audit.record(
+            action="group.create",
+            organization_id=org_id,
+            target_type="group",
+            target_id=str(result.get("id", "")),
+            metadata={
+                "members": len(valid),
+                "invalid": len(invalid),
+                "delay_s": [data.min_delay_seconds, data.max_delay_seconds],
+            },
+        )
+        await self.uow.commit()
+        return GroupCreatedResponse(
+            id=str(result.get("id", "")),
+            subject=data.name,
+            total=int(result.get("total", len(valid))),
+            added_now=int(result.get("added_now", 0)),
+            pending=int(result.get("pending", 0)),
+            invalid=invalid,
+        )
 
     async def get_message(self, org_id: uuid.UUID, message_id: uuid.UUID) -> Message:
         return await self.uow.messages.get_for_org_or_404(message_id, org_id)

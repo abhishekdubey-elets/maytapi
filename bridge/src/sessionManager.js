@@ -273,6 +273,58 @@ export async function markRead(deviceId, chatJid, messageIds) {
   return { ok: true };
 }
 
+// Create a WhatsApp group, then add the remaining members one-by-one with a delay between each (to avoid
+// WhatsApp flagging rapid additions), and finally post the welcome message. The HTTP call returns as soon as
+// the group exists; the paced additions + message run in the background.
+export async function createGroup(deviceId, subject, participants, message, minDelayMs = 0, maxDelayMs = 0) {
+  const session = sessions.get(deviceId);
+  if (!session?.sock || session.status !== 'connected') {
+    const err = new Error('device not connected');
+    err.statusCode = 409;
+    throw err;
+  }
+  const sock = session.sock;
+  const jids = (participants || []).map((p) =>
+    String(p).includes('@') ? p : `${String(p).replace(/\D/g, '')}@s.whatsapp.net`,
+  );
+  const first = jids.slice(0, 1);
+  const rest = jids.slice(1);
+
+  // Random wait in [min, max] ms — an organic, non-uniform cadence looks less like automation than a fixed gap.
+  const lo = Math.max(0, minDelayMs);
+  const hi = Math.max(lo, maxDelayMs);
+  const nextWait = () => (hi > 0 ? lo + Math.floor(Math.random() * (hi - lo + 1)) : 0);
+
+  const group = await sock.groupCreate(subject, first); // creates the group (creator + first member)
+  const jid = group.id;
+
+  (async () => {
+    for (const p of rest) {
+      try {
+        await sock.groupParticipantsUpdate(jid, [p], 'add');
+      } catch (err) {
+        logger.warn({ err: err.message, participant: p, deviceId }, 'group add failed');
+      }
+      const wait = nextWait();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
+    // Only after the group exists AND every member has been added: wait one more random interval, then
+    // post the welcome message. This guarantees the message never precedes group creation/membership.
+    if (message) {
+      const wait = nextWait();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      try {
+        await sock.sendMessage(jid, { text: message });
+      } catch (err) {
+        logger.warn({ err: err.message, deviceId }, 'group welcome message failed');
+      }
+    }
+    logger.info({ jid, added: jids.length, deviceId }, 'group provisioning complete');
+  })().catch((e) => logger.error({ e: e.message, deviceId }, 'group post-create tasks failed'));
+
+  return { id: jid, subject, total: jids.length, added_now: first.length, pending: rest.length };
+}
+
 export async function listGroups(deviceId) {
   const session = sessions.get(deviceId);
   if (!session?.sock || session.status !== 'connected') return [];
@@ -287,21 +339,6 @@ export async function listGroups(deviceId) {
     logger.warn({ err: err.message, deviceId }, 'listGroups failed');
     return [];
   }
-}
-
-export async function createGroup(deviceId, subject, participants) {
-  const session = sessions.get(deviceId);
-  if (!session?.sock || session.status !== 'connected') {
-    const err = new Error('device not connected');
-    err.statusCode = 409;
-    throw err;
-  }
-  const result = await session.sock.groupCreate(subject, participants || []);
-  return {
-    id: result?.id,
-    subject: result?.subject || subject,
-    size: Array.isArray(result?.participants) ? result.participants.length : 0,
-  };
 }
 
 export function healthSummary() {

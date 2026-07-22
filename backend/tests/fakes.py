@@ -51,5 +51,23 @@ class FakeBridge:
     async def list_groups(self, device_id: uuid.UUID) -> list[dict]:
         return []
 
+    async def create_group(
+        self,
+        device_id: uuid.UUID,
+        *,
+        subject: str,
+        participants: list[str],
+        message: str | None,
+        min_delay_ms: int,
+        max_delay_ms: int,
+    ) -> dict:
+        return {
+            "id": f"{uuid.uuid4().hex[:18]}@g.us",
+            "subject": subject,
+            "total": len(participants),
+            "added_now": min(1, len(participants)),
+            "pending": max(0, len(participants) - 1),
+        }
+
     async def health(self) -> dict:
         return {"ok": True, "sessions": len(self.created)}

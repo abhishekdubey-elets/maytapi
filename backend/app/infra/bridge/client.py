@@ -88,9 +88,26 @@ class BridgeClient:
         data = await self._request("GET", f"/sessions/{device_id}/groups")
         return data.get("groups", [])
 
-    async def create_group(self, device_id: uuid.UUID, subject: str, participants: list[str]) -> dict:
+    async def create_group(
+        self,
+        device_id: uuid.UUID,
+        *,
+        subject: str,
+        participants: list[str],
+        message: str | None,
+        min_delay_ms: int,
+        max_delay_ms: int,
+    ) -> dict:
         return await self._request(
-            "POST", f"/sessions/{device_id}/groups", json={"subject": subject, "participants": participants}
+            "POST",
+            f"/sessions/{device_id}/groups",
+            json={
+                "subject": subject,
+                "participants": participants,
+                "message": message,
+                "min_delay_ms": min_delay_ms,
+                "max_delay_ms": max_delay_ms,
+            },
         )
 
     async def health(self) -> dict:

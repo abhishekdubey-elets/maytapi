@@ -145,3 +145,35 @@ class MessagePublic(ORMModel):
     timestamp: datetime | None = None
     created_at: datetime
     media: list[MediaPublic] = []
+
+
+# --- Group creation ------------------------------------------------------------------------------
+class GroupMember(BaseModel):
+    phone: str
+    first_name: str | None = None
+    last_name: str | None = None
+
+
+class GroupCreateRequest(BaseModel):
+    device_id: uuid.UUID
+    name: str = Field(min_length=1, max_length=100)
+    members: list[GroupMember] = Field(min_length=1, max_length=256)
+    message: str | None = Field(default=None, max_length=4096)
+    # Each member is added after a random wait in [min, max] seconds — an organic cadence, not a fixed gap.
+    min_delay_seconds: int = Field(default=3, ge=0, le=120)
+    max_delay_seconds: int = Field(default=10, ge=0, le=300)
+
+    @model_validator(mode="after")
+    def _check_delay_range(self) -> GroupCreateRequest:
+        if self.max_delay_seconds < self.min_delay_seconds:
+            raise ValueError("max_delay_seconds must be >= min_delay_seconds")
+        return self
+
+
+class GroupCreatedResponse(BaseModel):
+    id: str
+    subject: str
+    total: int
+    added_now: int
+    pending: int
+    invalid: list[str] = []

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Send, MessageSquare, Plus, Users, User, ArrowLeft, Check, CheckCheck } from 'lucide-react';
+import { Send, MessageSquare, Plus, Users, User, ArrowLeft, Check, CheckCheck, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -38,6 +38,7 @@ export default function MessagesPage() {
   const [target, setTarget] = useState<Target | null>(null);
   const [text, setText] = useState('');
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
   const conversations = useQuery({
     queryKey: ['conversations', activeDevice],
@@ -98,9 +99,14 @@ export default function MessagesPage() {
               ))}
             </select>
           )}
-          <Button size="sm" className="ml-auto" onClick={() => setNewChatOpen(true)}>
-            <Plus className="h-4 w-4" /> New
-          </Button>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setCreateGroupOpen(true)}>
+              <Users className="h-4 w-4" /> Group
+            </Button>
+            <Button size="sm" onClick={() => setNewChatOpen(true)}>
+              <Plus className="h-4 w-4" /> New
+            </Button>
+          </div>
         </div>
         <div className="flex-1 overflow-y-auto scrollbar-thin">
           {conversations.isLoading ? (
@@ -193,6 +199,16 @@ export default function MessagesPage() {
         onClose={() => setNewChatOpen(false)}
         deviceId={activeDevice}
         onPick={(t) => { setTarget(t); setNewChatOpen(false); }}
+      />
+
+      <CreateGroupDialog
+        open={createGroupOpen}
+        onClose={() => setCreateGroupOpen(false)}
+        deviceId={activeDevice}
+        onCreated={() => {
+          setCreateGroupOpen(false);
+          qc.invalidateQueries({ queryKey: ['conversations'] });
+        }}
       />
     </div>
   );
@@ -296,6 +312,136 @@ function NewChatDialog({
           )}
         </div>
       )}
+    </Dialog>
+  );
+}
+
+function CreateGroupDialog({
+  open,
+  onClose,
+  deviceId,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  deviceId: string;
+  onCreated: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [membersText, setMembersText] = useState('');
+  const [message, setMessage] = useState('');
+  const [minDelay, setMinDelay] = useState(3);
+  const [maxDelay, setMaxDelay] = useState(10);
+
+  function parseMembers() {
+    return membersText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [phone, first, last] = line.split(',').map((s) => s.trim());
+        return {
+          phone: (phone || '').replace(/[^\d]/g, ''),
+          first_name: first || undefined,
+          last_name: last || undefined,
+        };
+      })
+      .filter((m) => m.phone.length >= 6);
+  }
+
+  async function onCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    // Skip a header row (first cell contains letters).
+    const rows = lines.filter((l, i) => !(i === 0 && /[a-zA-Z]/.test(l.split(',')[0] ?? '')));
+    const parsed = rows
+      .map((l) => {
+        const c = l.split(',').map((s) => s.trim());
+        return [c[0], c[1] ?? '', c[2] ?? ''].join(',').replace(/,+$/, '');
+      })
+      .filter(Boolean);
+    setMembersText((prev) => [prev.trim(), ...parsed].filter(Boolean).join('\n'));
+    e.target.value = '';
+  }
+
+  const create = useMutation({
+    mutationFn: () =>
+      api.createGroup({
+        device_id: deviceId,
+        name: name.trim(),
+        members: parseMembers(),
+        message: message.trim() || undefined,
+        min_delay_seconds: minDelay,
+        max_delay_seconds: Math.max(minDelay, maxDelay),
+      }),
+    onSuccess: (r) => {
+      toast.success(
+        `Group “${r.subject}” created — adding ${r.pending} member(s)` +
+          (r.invalid.length ? `, ${r.invalid.length} invalid number(s) skipped` : ''),
+      );
+      setName('');
+      setMembersText('');
+      setMessage('');
+      onCreated();
+    },
+    onError: (e: any) => toast.error(e?.message ?? 'Failed to create group'),
+  });
+
+  const count = parseMembers().length;
+  const ta = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Create WhatsApp group" description="Add members by pasting numbers or uploading a CSV.">
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label>Group name</Label>
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="My Group" autoFocus />
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label>Members ({count})</Label>
+            <label className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-primary hover:underline">
+              <input type="file" accept=".csv,text/csv" className="hidden" onChange={onCsv} />
+              <Upload className="h-3 w-3" /> Upload CSV
+            </label>
+          </div>
+          <textarea
+            value={membersText}
+            onChange={(e) => setMembersText(e.target.value)}
+            rows={5}
+            className={`${ta} font-mono text-xs`}
+            placeholder={'919667008309, John, Doe\n14155551234'}
+          />
+          <p className="text-xs text-muted-foreground">
+            One per line: <code>phone[, first name[, last name]]</code>. Numbers need the country code. CSV columns:
+            phone, first_name, last_name.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Welcome message (optional)</Label>
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} className={ta} placeholder="Welcome to the group! 👋" />
+        </div>
+
+        <div className="space-y-2">
+          <Label>Random delay between adding each member (seconds)</Label>
+          <div className="flex items-center gap-2">
+            <Input type="number" min={0} max={120} value={minDelay} onChange={(e) => setMinDelay(Number(e.target.value))} aria-label="Minimum seconds" />
+            <span className="text-sm text-muted-foreground">to</span>
+            <Input type="number" min={0} max={300} value={maxDelay} onChange={(e) => setMaxDelay(Number(e.target.value))} aria-label="Maximum seconds" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Each member is added after a random wait in this range — an organic cadence that looks less like automation.
+          </p>
+        </div>
+
+        <Button className="w-full" loading={create.isPending} disabled={!name.trim() || count === 0} onClick={() => create.mutate()}>
+          Create group with {count} member{count !== 1 ? 's' : ''}
+        </Button>
+      </div>
     </Dialog>
   );
 }
