@@ -35,8 +35,10 @@ class Device(Base, UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     organization: Mapped[Organization] = relationship()
+    # selectin so ``device.session`` is safe to touch after a plain ``session.get`` in async code paths
+    # (event ingest, logout, force-logout) without triggering a lazy load outside the greenlet.
     session: Mapped[Session | None] = relationship(
-        back_populates="device", uselist=False, cascade="all, delete-orphan"
+        back_populates="device", uselist=False, cascade="all, delete-orphan", lazy="selectin"
     )
 
     @property

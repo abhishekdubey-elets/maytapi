@@ -9,8 +9,12 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
+    admin,
+    analytics,
     api_keys,
     auth,
+    billing,
+    bulk,
     devices,
     media,
     messages,
@@ -28,6 +32,9 @@ api_router.include_router(devices.router)
 api_router.include_router(messages.router)
 api_router.include_router(media.router)
 api_router.include_router(webhooks.router)
+api_router.include_router(bulk.router)
+api_router.include_router(analytics.router)
+api_router.include_router(analytics.usage_router)
+api_router.include_router(billing.router)
+api_router.include_router(admin.router)
 api_router.include_router(ws.router)
-
-# Added in later phases: bulk, analytics, usage, billing, admin.

@@ -47,6 +47,9 @@ Thumbs.db
 *.tfvars
 !example.tfvars
 
+# Test artifacts
+.pytest-media/
+
 # Misc
 *.log
 tmp/

@@ -68,11 +68,17 @@ def generate_api_key() -> GeneratedApiKey:
 
 
 def parse_api_key_prefix(secret: str) -> str | None:
-    """Extract the indexed lookup prefix (``om_live_abcd1234``) from a presented key."""
+    """Extract the indexed lookup prefix (e.g. ``om_live_abcd1234``) from a presented key.
+
+    The secret is ``<config-prefix>_<lookup>_<body>``. The body is ``token_urlsafe`` and may itself contain
+    ``_``, so we must take a *fixed* number of leading segments (config-prefix segments + the single lookup
+    segment) rather than "everything but the last".
+    """
+    prefix_segments = len(settings.api_key_prefix.split("_")) + 1  # config prefix + lookup
     parts = secret.split("_")
-    if len(parts) < 3:
+    if len(parts) < prefix_segments + 1:
         return None
-    return "_".join(parts[:-1])
+    return "_".join(parts[:prefix_segments])
 
 
 def verify_api_key(secret: str, key_hash: str) -> bool:
