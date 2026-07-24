@@ -38,7 +38,10 @@ class BulkService:
             status=BulkJobStatus.PENDING,
             total=len(data.recipients),
             rate_per_min=data.rate_per_min,
-            template=data.template.model_dump(),
+            # mode="json" is required, not cosmetic: the column is JSONB and a media template
+            # carries a UUID media_id, which the plain dump leaves as a UUID object and json.dumps
+            # then rejects. exclude_none keeps legacy text-only templates byte-identical.
+            template=data.template.model_dump(mode="json", exclude_none=True),
         )
         self.uow.bulk_jobs.add(job)
         await self.uow.flush()

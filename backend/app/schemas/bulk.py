@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.common import ORMModel
+from app.schemas.message import MediaInput
+
+BulkMediaType = Literal["image", "video", "audio", "document"]
 
 
 class BulkRecipient(BaseModel):
@@ -16,7 +20,38 @@ class BulkRecipient(BaseModel):
 
 
 class BulkTemplate(BaseModel):
-    text: str = Field(min_length=1, description="Message body; use {{var}} placeholders")
+    """What each recipient receives: a text body, or a media attachment with an optional caption."""
+
+    text: str | None = Field(
+        default=None,
+        max_length=4096,
+        description="Message body, or the caption when media is attached. Supports {{var}} placeholders.",
+    )
+    media: MediaInput | None = Field(
+        default=None, description="Attachment. Use media_id (media library) or url — not base64."
+    )
+    media_type: BulkMediaType | None = Field(
+        default=None, description="Required when media is set: image | video | audio | document."
+    )
+    filename: str | None = Field(default=None, max_length=255, description="Filename for document sends.")
+
+    @model_validator(mode="after")
+    def _check(self) -> BulkTemplate:
+        if self.media is None:
+            if not (self.text or "").strip():
+                raise ValueError("text is required when no media is attached")
+            return self
+        if self.media_type is None:
+            raise ValueError("media_type is required when media is attached")
+        if self.media.base64 is not None:
+            # _resolve_media stores a NEW Media row per send. In a bulk job that means one upload
+            # per recipient — thousands of duplicate objects for a single campaign. Force callers
+            # to upload once to the media library and reference it by id.
+            raise ValueError(
+                "base64 media is not supported for bulk jobs — upload it once via POST /media "
+                "and reference the returned media_id"
+            )
+        return self
 
 
 class BulkJobCreate(BaseModel):

@@ -25,3 +25,10 @@ services:
     restart: unless-stopped
   frontend:
     restart: unless-stopped
+    environment:
+      # inotify events do not propagate from the Windows host through the bind mount, so Next's
+      # watcher never sees edits and silently serves a stale build. Poll instead. Without this,
+      # source changes require a container restart to appear.
+      WATCHPACK_POLLING: 'true'
+      CHOKIDAR_USEPOLLING: 'true'
+      WATCHPACK_POLLING_INTERVAL: '1000'

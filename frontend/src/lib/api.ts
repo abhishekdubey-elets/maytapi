@@ -224,13 +224,26 @@ export const api = {
     fd.append('file', file);
     return request<CsvValidation>('POST', '/bulk/validate-csv', { body: fd });
   },
-  bulkCreateFromCsv: (b: { device_id: string; name: string; template_text: string; rate_per_min: number; file: File }) => {
+  bulkCreateFromCsv: (b: {
+    device_id: string;
+    name: string;
+    template_text: string;
+    rate_per_min: number;
+    file: File;
+    /** Attach media from the library. The worker re-resolves it per send, so links never expire. */
+    media_id?: string;
+    media_type?: 'image' | 'video' | 'audio' | 'document';
+    media_filename?: string;
+  }) => {
     const fd = new FormData();
     fd.append('device_id', b.device_id);
     fd.append('name', b.name);
     fd.append('template_text', b.template_text);
     fd.append('rate_per_min', String(b.rate_per_min));
     fd.append('file', b.file);
+    if (b.media_id) fd.append('media_id', b.media_id);
+    if (b.media_type) fd.append('media_type', b.media_type);
+    if (b.media_filename) fd.append('media_filename', b.media_filename);
     return request<BulkJob>('POST', '/bulk/jobs/csv', { body: fd });
   },
   bulkCreate: (b: {

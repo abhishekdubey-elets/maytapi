@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from pydantic import ValidationError
 
 from app.api.deps import OrgContext, get_uow, require_any
 from app.core.errors import ValidationAppError
@@ -18,6 +19,7 @@ from app.schemas.bulk import (
     CsvValidationResult,
 )
 from app.schemas.common import Page
+from app.schemas.message import MediaInput
 from app.services.bulk_service import BulkService
 
 router = APIRouter(prefix="/bulk", tags=["bulk"])
@@ -38,8 +40,14 @@ async def create_job(
 async def create_job_from_csv(
     device_id: uuid.UUID = Form(...),
     name: str = Form(...),
-    template_text: str = Form(...),
+    # Optional so a media-only send (e.g. an image with no caption) is possible; BulkTemplate
+    # enforces "text or media" rather than this endpoint.
+    template_text: str = Form(default=""),
     rate_per_min: int = Form(default=12),
+    media_id: uuid.UUID | None = Form(default=None),
+    media_url: str | None = Form(default=None),
+    media_type: str | None = Form(default=None),
+    media_filename: str | None = Form(default=None),
     file: UploadFile = File(...),
     ctx: OrgContext = Depends(_WRITE),
     uow: UnitOfWork = Depends(get_uow),
@@ -47,10 +55,25 @@ async def create_job_from_csv(
     recipients, validation = BulkService.parse_csv(await file.read())
     if not validation.valid:
         raise ValidationAppError("CSV validation failed", code="csv_invalid", details=validation.model_dump())
+
+    media = None
+    if media_id is not None or media_url:
+        media = MediaInput(media_id=media_id, url=media_url or None, filename=media_filename)
+
+    try:
+        template = BulkTemplate(
+            text=template_text or None,
+            media=media,
+            media_type=media_type,  # type: ignore[arg-type]
+            filename=media_filename,
+        )
+    except ValidationError as exc:
+        raise ValidationAppError(str(exc.errors()[0].get("msg", "Invalid template")), code="template_invalid") from exc
+
     data = BulkJobCreate(
         device_id=device_id,
         name=name,
-        template=BulkTemplate(text=template_text),
+        template=template,
         rate_per_min=rate_per_min,
         recipients=recipients,
     )

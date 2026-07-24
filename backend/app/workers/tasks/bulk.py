@@ -114,10 +114,8 @@ async def _process(job_id: str) -> dict:
         last_index = len(items) - 1
 
         for idx, item in enumerate(items):
-            text = _render(job.template.get("text", ""), item.variables)
             try:
-                req = SendMessageRequest(device_id=job.device_id, to=item.to, text=text)
-                accepted = await service.send_text(job.organization_id, req, client_ref=f"bulk-{item.id}")
+                accepted = await _send_one(service, job, item)
                 item.status = BulkItemStatus.SENT
                 item.message_id = accepted.message_id
                 job.succeeded += 1
@@ -155,6 +153,52 @@ async def _process(job_id: str) -> dict:
             await session.commit()
 
         return {"processed_batch": processed_now, "total_processed": job.processed}
+
+
+async def _send_one(service, job, item):
+    """Dispatch a single recipient according to the job's template.
+
+    Media is re-resolved on every send rather than baked into the job at creation time: a media_id
+    yields a freshly presigned URL each call, so a campaign that spans days (or defers on the daily
+    cap) never fails on an expired link.
+    """
+    from app.schemas.message import (
+        SendAudioRequest,
+        SendDocumentRequest,
+        SendImageRequest,
+        SendVideoRequest,
+    )
+
+    tmpl: dict = job.template or {}
+    body = _render(tmpl.get("text") or "", item.variables)
+    ref = f"bulk-{item.id}"
+    media = tmpl.get("media")
+
+    if not media:
+        req = SendMessageRequest(device_id=job.device_id, to=item.to, text=body)
+        return await service.send_text(job.organization_id, req, client_ref=ref)
+
+    kind = tmpl.get("media_type")
+    caption = body or None  # empty template text means "no caption", not an empty one
+    common = {"device_id": job.device_id, "to": item.to, "media": media}
+
+    if kind == "image":
+        return await service.send_image(
+            job.organization_id, SendImageRequest(**common, caption=caption), client_ref=ref
+        )
+    if kind == "video":
+        return await service.send_video(
+            job.organization_id, SendVideoRequest(**common, caption=caption), client_ref=ref
+        )
+    if kind == "audio":
+        return await service.send_audio(job.organization_id, SendAudioRequest(**common), client_ref=ref)
+    if kind == "document":
+        return await service.send_document(
+            job.organization_id,
+            SendDocumentRequest(**common, caption=caption, filename=tmpl.get("filename")),
+            client_ref=ref,
+        )
+    raise ValueError(f"unsupported bulk media_type: {kind!r}")
 
 
 def _render(template: str, variables: dict) -> str:

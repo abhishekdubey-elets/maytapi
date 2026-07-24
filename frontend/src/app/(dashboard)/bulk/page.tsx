@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Plus, Send, Pause, Play, X, Upload, ListChecks, ChevronDown } from 'lucide-react';
+import { Plus, Send, Pause, Play, X, Upload, ListChecks, ChevronDown, Paperclip } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,18 @@ import { Table, THead, TR, TH, TD } from '@/components/ui/table';
 import { EmptyState, PageHeader, PageLoader, Spinner } from '@/components/ui/misc';
 import { formatDate, formatNumber } from '@/lib/utils';
 import type { CsvValidation } from '@/lib/types';
+
+type MediaKind = 'image' | 'video' | 'audio' | 'document';
+
+/** Map a browser MIME type to the send kind the API expects; null if unsupported. */
+function mediaKind(mime: string): MediaKind | null {
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
+  // Everything else rides the document path, which is what WhatsApp does for arbitrary files.
+  if (mime === 'application/pdf' || mime.startsWith('application/') || mime.startsWith('text/')) return 'document';
+  return null;
+}
 
 export default function BulkPage() {
   const qc = useQueryClient();
@@ -138,6 +150,8 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
   const [rate, setRate] = useState(12);
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<CsvValidation | null>(null);
+  const [media, setMedia] = useState<{ id: string; filename: string; type: MediaKind } | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -151,6 +165,29 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
     }
   }
 
+  async function onMedia(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const type = mediaKind(f.type);
+    if (!type) {
+      toast.error(`Unsupported attachment type: ${f.type || 'unknown'}`);
+      e.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      // Upload once to the media library; the job stores only the id, and the worker resolves a
+      // fresh signed URL per recipient.
+      const up = await api.mediaUpload(f);
+      setMedia({ id: up.media_id, filename: up.filename ?? f.name, type });
+    } catch (err: any) {
+      toast.error(err?.message ?? 'Upload failed');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  }
+
   const create = useMutation({
     mutationFn: () =>
       api.bulkCreateFromCsv({
@@ -159,10 +196,11 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
         template_text: template,
         rate_per_min: rate,
         file: file!,
+        ...(media ? { media_id: media.id, media_type: media.type, media_filename: media.filename } : {}),
       }),
     onSuccess: () => {
       toast.success('Bulk job created — processing started');
-      setName(''); setTemplate(''); setFile(null); setValidation(null);
+      setName(''); setTemplate(''); setFile(null); setValidation(null); setMedia(null);
       onCreated();
     },
     onError: (e: any) => toast.error(e?.message ?? 'Failed to create job'),
@@ -185,9 +223,48 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
           <Input id="jn" value={name} onChange={(e) => setName(e.target.value)} placeholder="July promo" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="tpl">Message template</Label>
+          <Label htmlFor="tpl">{media ? 'Caption (optional)' : 'Message template'}</Label>
           <textarea id="tpl" rows={3} value={template} onChange={(e) => setTemplate(e.target.value)} className={ta} placeholder={'Hi {{first_name}}, welcome aboard!'} />
           <p className="text-xs text-muted-foreground">Use <code>{'{{column}}'}</code> placeholders from your CSV columns.</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Attachment (optional)</Label>
+          {media ? (
+            <div className="flex items-center gap-3 rounded-md border border-border bg-muted/30 p-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
+                <Paperclip className="h-4 w-4 text-primary" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{media.filename}</p>
+                <p className="text-xs text-muted-foreground">sent as {media.type}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMedia(null)}
+                className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                aria-label="Remove attachment"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border py-4 text-sm text-muted-foreground hover:bg-accent">
+              <input
+                type="file"
+                className="hidden"
+                accept="image/*,video/*,audio/*,application/pdf"
+                disabled={uploading}
+                onChange={onMedia}
+              />
+              <Paperclip className="h-4 w-4" />
+              {uploading ? 'Uploading…' : 'Attach an image, video, audio or PDF'}
+            </label>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Uploaded once to your media library and re-attached per recipient — the link cannot
+            expire mid-campaign.
+          </p>
         </div>
         <div className="space-y-2">
           <Label>Recipients CSV</Label>
@@ -214,7 +291,9 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
         <Button
           className="w-full"
           loading={create.isPending}
-          disabled={!name.trim() || !template.trim() || !file || !validation?.valid || !connected.length}
+          // With an attachment the caption may legitimately be empty, so text is only required
+          // for a plain-text job.
+          disabled={!name.trim() || (!template.trim() && !media) || !file || !validation?.valid || !connected.length}
           onClick={() => create.mutate()}
         >
           Create job{validation?.valid ? ` (${validation.row_count} recipients)` : ''}
