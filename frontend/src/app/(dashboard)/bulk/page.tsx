@@ -206,6 +206,10 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
         <div className="space-y-2">
           <Label htmlFor="rate">Rate limit (messages / minute)</Label>
           <Input id="rate" type="number" min={1} max={600} value={rate} onChange={(e) => setRate(Number(e.target.value))} />
+          <p className="text-xs text-muted-foreground">
+            10–15 is the safer range for a warmed number. Higher rates raise the risk of the
+            WhatsApp account being banned.
+          </p>
         </div>
         <Button
           className="w-full"
