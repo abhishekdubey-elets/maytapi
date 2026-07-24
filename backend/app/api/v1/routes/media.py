@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 
@@ -17,6 +17,7 @@ from app.domain.permissions import Permission
 from app.infra.storage import get_storage
 from app.infra.storage.base import build_object_key
 from app.models.message import Media
+from app.schemas.common import Page
 from app.schemas.message import MediaPublic
 
 router = APIRouter(prefix="/media", tags=["media"])
@@ -66,6 +67,23 @@ async def upload_media(
         size=stored.size_bytes,
         sha256=stored.sha256,
         filename=file.filename,
+    )
+
+
+@router.get("", response_model=Page[MediaPublic])
+async def list_media(
+    ctx: OrgContext = Depends(require_any(Permission.MEDIA_READ)),
+    uow: UnitOfWork = Depends(get_uow),
+    limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = None,
+    mime_prefix: str | None = Query(default=None, description="e.g. 'image/' or 'video/'"),
+) -> Page[MediaPublic]:
+    """The organization's media library (uploaded + received), newest first."""
+    result = await uow.media.paginate(ctx.org_id, limit=limit, cursor=cursor, mime_prefix=mime_prefix)
+    return Page(
+        data=[MediaPublic.model_validate(m) for m in result.items],
+        next_cursor=result.next_cursor,
+        has_more=result.has_more,
     )
 
 

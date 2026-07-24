@@ -1,0 +1,69 @@
+# The WhatsApp bridge is STATEFUL: each pod holds live WhatsApp sockets and persists encrypted auth state.
+# It therefore runs as a StatefulSet with a per-pod PVC and a headless Service for stable identities —
+# never as a plain Deployment (a rescheduled pod must keep its own .sessions volume to avoid re-scanning QRs).
+apiVersion: v1
+kind: Service
+metadata:
+  name: openmaytapi-bridge-headless
+  namespace: openmaytapi
+spec:
+  clusterIP: None                 # headless: stable per-pod DNS (bridge-0.openmaytapi-bridge-headless…)
+  selector: { app: openmaytapi-bridge }
+  ports: [{ port: 9100, targetPort: http, name: http }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openmaytapi-bridge
+  namespace: openmaytapi
+spec:
+  selector: { app: openmaytapi-bridge }
+  ports: [{ port: 9100, targetPort: http, name: http }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: openmaytapi-bridge
+  namespace: openmaytapi
+spec:
+  serviceName: openmaytapi-bridge-headless
+  replicas: 1                     # scale out with session affinity (device.bridge_node) — see docs/BRIDGE_PROTOCOL.md
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: { app: openmaytapi-bridge }
+  template:
+    metadata:
+      labels: { app: openmaytapi-bridge }
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext: { runAsNonRoot: true, runAsUser: 10002, fsGroup: 10002 }
+      containers:
+        - name: bridge
+          image: ghcr.io/openmaytapi/bridge:latest
+          ports: [{ containerPort: 9100, name: http }]
+          env:
+            - name: BRIDGE_NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: BRIDGE_SESSIONS_DIR
+              value: /data/.sessions
+          envFrom:
+            - configMapRef: { name: openmaytapi-config }
+            - secretRef: { name: openmaytapi-secrets }
+          volumeMounts:
+            - { name: sessions, mountPath: /data }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1000m", memory: "1Gi" }
+  volumeClaimTemplates:
+    - metadata: { name: sessions }
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources: { requests: { storage: 5Gi } }

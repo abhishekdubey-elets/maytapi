@@ -1,0 +1,27 @@
+# Durability overlay — auto-merged by `docker compose`.
+# The base docker-compose.yml defines no restart policies, so nothing came back after a
+# Docker/host restart. `unless-stopped` makes every long-running service auto-start with Docker
+# Desktop (which itself must be set to launch on login) and recover from crashes.
+#
+# createbuckets is intentionally omitted: it is a one-shot bucket initialiser and must be allowed
+# to exit 0, not be restarted forever.
+
+services:
+  postgres:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  minio:
+    restart: unless-stopped
+  mailhog:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+  worker:
+    restart: unless-stopped
+  beat:
+    restart: unless-stopped
+  bridge:
+    restart: unless-stopped
+  frontend:
+    restart: unless-stopped

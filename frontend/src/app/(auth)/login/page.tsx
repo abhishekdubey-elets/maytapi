@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { toast } from 'sonner';
 import { api, tokens } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { safeNext } from '@/lib/redirect';
 
-export default function LoginPage() {
+function LoginInner() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -22,11 +24,13 @@ export default function LoginPage() {
       const res = await api.login({ email, password });
       if ('mfa_required' in res) {
         sessionStorage.setItem('om_mfa_token', res.mfa_token);
+        // Carry the return path across the 2FA step, or the invite flow is lost mid-login.
+        sessionStorage.setItem('om_next', next);
         router.push('/verify-2fa');
         return;
       }
       tokens.setPair(res);
-      router.push('/dashboard');
+      router.push(next);
     } catch (err: any) {
       toast.error(err?.message ?? 'Login failed');
     } finally {
@@ -47,7 +51,12 @@ export default function LoginPage() {
             <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="password">Password</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Password</Label>
+              <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <Input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" />
           </div>
           <Button type="submit" className="w-full" loading={loading}>
@@ -56,11 +65,22 @@ export default function LoginPage() {
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
           No account?{' '}
-          <Link href="/register" className="font-medium text-primary hover:underline">
+          <Link
+            href={next === '/dashboard' ? '/register' : `/register?next=${encodeURIComponent(next)}`}
+            className="font-medium text-primary hover:underline"
+          >
             Create one
           </Link>
         </p>
       </CardContent>
     </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<Card><CardContent className="p-6 text-sm text-muted-foreground">Loading…</CardContent></Card>}>
+      <LoginInner />
+    </Suspense>
   );
 }

@@ -83,3 +83,12 @@ class MediaRepository(OrgScopedRepository[Media]):
     async def get_by_sha256(self, organization_id: uuid.UUID, sha256: str) -> Media | None:
         stmt = select(Media).where(Media.organization_id == organization_id, Media.sha256 == sha256)
         return await self._one(stmt)
+
+    async def paginate(
+        self, organization_id: uuid.UUID, *, limit: int = 50, cursor: str | None = None, mime_prefix: str | None = None
+    ) -> PageResult[Media]:
+        """Cursor-paginated media library for an organization, newest first."""
+        stmt = select(Media).where(Media.organization_id == organization_id)
+        if mime_prefix:
+            stmt = stmt.where(Media.mime_type.ilike(f"{mime_prefix}%"))
+        return await keyset_paginate(self.session, stmt, Media, limit=limit, cursor=cursor)

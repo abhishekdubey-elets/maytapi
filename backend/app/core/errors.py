@@ -105,6 +105,13 @@ class DeviceNotConnectedError(AppError):
     code = "device_not_connected"
 
 
+class QueueUnavailableError(AppError):
+    """Work was persisted but could not be handed to the task queue, so nothing will process it."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "queue_unavailable"
+
+
 def _envelope(request: Request, code: str, message: str, details: dict[str, Any]) -> dict[str, Any]:
     return {
         "error": {

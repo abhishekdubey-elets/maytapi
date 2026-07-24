@@ -2,7 +2,8 @@
 FROM node:20-slim AS base
 ENV NODE_ENV=production
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+# git is required: @whiskeysockets/baileys pulls libsignal from a GitHub URL transitively.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json ./

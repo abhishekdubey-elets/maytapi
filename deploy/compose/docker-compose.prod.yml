@@ -1,0 +1,146 @@
+# Production Docker Compose for a single-host OpenMaytapi deployment.
+#
+#   docker compose -f deploy/compose/docker-compose.prod.yml --env-file .env.prod up -d
+#
+# For multi-node / HA, use the Kubernetes manifests (deploy/k8s) or the Helm chart (deploy/helm).
+# Every secret comes from the env file — nothing is hard-coded here.
+
+x-app-env: &app-env
+  env_file: [../../.env.prod]
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    <<: *restart
+    environment:
+      POSTGRES_USER: ${OPENMAYTAPI_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${OPENMAYTAPI_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${OPENMAYTAPI_POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backup:/backup
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OPENMAYTAPI_POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 2G }
+
+  redis:
+    image: redis:7-alpine
+    <<: *restart
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: { context: ../../backend, dockerfile: Dockerfile, target: prod }
+    image: ghcr.io/openmaytapi/backend:${IMAGE_TAG:-latest}
+    <<: [*restart, *app-env]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4 --proxy-headers --forwarded-allow-ips='*'"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=Host(`${API_HOST}`)"
+      - "traefik.http.routers.api.entrypoints=websecure"
+      - "traefik.http.routers.api.tls.certresolver=le"
+      - "traefik.http.services.api.loadbalancer.server.port=8000"
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+  worker:
+    build: { context: ../../backend, dockerfile: Dockerfile, target: prod }
+    image: ghcr.io/openmaytapi/backend:${IMAGE_TAG:-latest}
+    <<: [*restart, *app-env]
+    depends_on:
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info",
+              "-Q", "default,webhooks,bulk,media,usage,email", "--concurrency", "8"]
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+  beat:
+    build: { context: ../../backend, dockerfile: Dockerfile, target: prod }
+    image: ghcr.io/openmaytapi/backend:${IMAGE_TAG:-latest}
+    <<: [*restart, *app-env]
+    depends_on:
+      redis: { condition: service_healthy }
+    command: ["celery", "-A", "app.workers.celery_app.celery", "beat", "-l", "info"]
+
+  bridge:
+    build: { context: ../../bridge, dockerfile: Dockerfile }
+    image: ghcr.io/openmaytapi/bridge:${IMAGE_TAG:-latest}
+    <<: [*restart, *app-env]
+    depends_on:
+      backend: { condition: service_started }
+    volumes:
+      - bridgedata:/app/.sessions   # encrypted WhatsApp auth state — MUST persist
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:9100/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+  frontend:
+    build: { context: ../../frontend, dockerfile: Dockerfile, target: prod }
+    image: ghcr.io/openmaytapi/frontend:${IMAGE_TAG:-latest}
+    <<: [*restart, *app-env]
+    depends_on:
+      backend: { condition: service_started }
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=Host(`${APP_HOST}`)"
+      - "traefik.http.routers.app.entrypoints=websecure"
+      - "traefik.http.routers.app.tls.certresolver=le"
+      - "traefik.http.services.app.loadbalancer.server.port=3000"
+
+  traefik:
+    image: traefik:v3.1
+    <<: *restart
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.le.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
+      - "--certificatesresolvers.le.acme.httpchallenge.entrypoint=web"
+      - "--accesslog=true"
+      - "--metrics.prometheus=true"
+    ports: ["80:80", "443:443"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+
+volumes:
+  pgdata:
+  redisdata:
+  bridgedata:
+  letsencrypt:

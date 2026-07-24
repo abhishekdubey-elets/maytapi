@@ -1,16 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { toast } from 'sonner';
 import { api, tokens } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { safeNext } from '@/lib/redirect';
 
-export default function RegisterPage() {
+function RegisterInner() {
   const router = useRouter();
+  const next = safeNext(useSearchParams().get('next'));
   const [form, setForm] = useState({ full_name: '', organization_name: '', email: '', password: '' });
   const [loading, setLoading] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
@@ -22,7 +24,7 @@ export default function RegisterPage() {
       const res = await api.register(form);
       tokens.setPair(res);
       toast.success('Account created');
-      router.push('/dashboard');
+      router.push(next);
     } catch (err: any) {
       toast.error(err?.message ?? 'Registration failed');
     } finally {
@@ -66,5 +68,13 @@ export default function RegisterPage() {
         </p>
       </CardContent>
     </Card>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<Card><CardContent className="p-6 text-sm text-muted-foreground">Loading…</CardContent></Card>}>
+      <RegisterInner />
+    </Suspense>
   );
 }

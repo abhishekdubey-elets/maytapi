@@ -2,9 +2,18 @@
 // Client-side only: tokens live in localStorage; a 401 triggers a single transparent refresh + retry.
 
 import type {
+  AdminAnalytics,
+  AdminDevice,
+  AdminOrg,
+  AdminUser,
   ApiKey,
   ApiKeyCreated,
+  AuditLog,
+  BulkJob,
+  BulkJobItem,
+  CsvValidation,
   Device,
+  MediaItem,
   MeResponse,
   Member,
   Message,
@@ -139,11 +148,20 @@ export const api = {
   mfaSetup: () => request<{ secret: string; otpauth_uri: string; qr_svg: string; recovery_codes: string[] }>('POST', '/auth/mfa/setup'),
   mfaEnable: (code: string) => request('POST', '/auth/mfa/enable', { body: { mfa_token: '', code } }),
   mfaDisable: () => request('POST', '/auth/mfa/disable'),
+  // Recovery + verification flows: all unauthenticated — the token in the emailed link is the credential.
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('POST', '/auth/password/forgot', { body: { email }, auth: false }),
+  resetPassword: (b: { token: string; new_password: string }) =>
+    request<{ message: string }>('POST', '/auth/password/reset', { body: b, auth: false }),
+  verifyEmail: (token: string) =>
+    request<{ message: string }>('POST', '/auth/verify-email', { body: { token }, auth: false }),
 
   // --- orgs ---
   listOrgs: () => request<{ id: string; name: string; slug: string }[]>('GET', '/orgs'),
   members: () => request<Member[]>('GET', '/orgs/current/members'),
   invite: (b: { email: string; role: string }) => request('POST', '/orgs/current/invitations', { body: b }),
+  acceptInvitation: (token: string) =>
+    request<{ message: string; ok: boolean }>('POST', `/invitations/${encodeURIComponent(token)}/accept`),
 
   // --- devices ---
   devices: () => request<Device[]>('GET', '/devices'),
@@ -192,6 +210,75 @@ export const api = {
   deleteWebhook: (id: string) => request('DELETE', `/webhooks/endpoints/${id}`),
   testWebhook: (id: string) => request('POST', `/webhooks/endpoints/${id}/test`),
   webhookDeliveries: () => request<Page<WebhookDelivery>>('GET', '/webhooks/deliveries'),
+
+  // --- bulk jobs ---
+  bulkJobs: () => request<BulkJob[]>('GET', '/bulk/jobs'),
+  bulkJob: (id: string) => request<BulkJob>('GET', `/bulk/jobs/${id}`),
+  bulkItems: (id: string, limit = 100) =>
+    request<Page<BulkJobItem>>('GET', `/bulk/jobs/${id}/items?limit=${limit}`),
+  bulkPause: (id: string) => request<BulkJob>('POST', `/bulk/jobs/${id}/pause`),
+  bulkResume: (id: string) => request<BulkJob>('POST', `/bulk/jobs/${id}/resume`),
+  bulkCancel: (id: string) => request<BulkJob>('POST', `/bulk/jobs/${id}/cancel`),
+  bulkValidateCsv: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<CsvValidation>('POST', '/bulk/validate-csv', { body: fd });
+  },
+  bulkCreateFromCsv: (b: { device_id: string; name: string; template_text: string; rate_per_min: number; file: File }) => {
+    const fd = new FormData();
+    fd.append('device_id', b.device_id);
+    fd.append('name', b.name);
+    fd.append('template_text', b.template_text);
+    fd.append('rate_per_min', String(b.rate_per_min));
+    fd.append('file', b.file);
+    return request<BulkJob>('POST', '/bulk/jobs/csv', { body: fd });
+  },
+  bulkCreate: (b: {
+    device_id: string;
+    name: string;
+    template: { text: string };
+    rate_per_min: number;
+    recipients: { to: string; variables?: Record<string, string> }[];
+  }) => request<BulkJob>('POST', '/bulk/jobs', { body: b }),
+
+  // --- media ---
+  mediaList: (mimePrefix?: string) =>
+    request<Page<MediaItem>>('GET', `/media?limit=100${mimePrefix ? `&mime_prefix=${mimePrefix}` : ''}`),
+  mediaUpload: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<{ media_id: string; mime: string; size: number; sha256: string; filename: string | null }>(
+      'POST',
+      '/media',
+      { body: fd },
+    );
+  },
+  // Downloads run through the authenticated client (the endpoint 302s to a signed URL), then are
+  // handed to the browser as an object URL — so no token ever appears in a query string.
+  mediaBlobUrl: async (id: string): Promise<string> => {
+    const resp = await request<Response>('GET', `/media/${id}/download`, { raw: true });
+    if (!resp.ok) throw new ApiError('Download failed', 'download_failed', resp.status);
+    return URL.createObjectURL(await resp.blob());
+  },
+
+  // --- audit ---
+  auditLogs: (params: { limit?: number; cursor?: string; action?: string } = {}) => {
+    const q = new URLSearchParams();
+    q.set('limit', String(params.limit ?? 100));
+    if (params.cursor) q.set('cursor', params.cursor);
+    if (params.action) q.set('action', params.action);
+    return request<Page<AuditLog>>('GET', `/audit?${q.toString()}`);
+  },
+
+  // --- admin (superadmin only) ---
+  adminOrgs: () => request<AdminOrg[]>('GET', '/admin/orgs'),
+  adminUsers: () => request<AdminUser[]>('GET', '/admin/users'),
+  adminDevices: () => request<AdminDevice[]>('GET', '/admin/devices'),
+  adminAnalytics: () => request<AdminAnalytics>('GET', '/admin/analytics'),
+  adminHealth: () => request<{ status: string; checks: Record<string, string> }>('GET', '/admin/health'),
+  adminDisableUser: (id: string) => request('POST', `/admin/users/${id}/disable`),
+  adminEnableUser: (id: string) => request('POST', `/admin/users/${id}/enable`),
+  adminForceLogout: (id: string) => request('POST', `/admin/devices/${id}/force-logout`),
 
   // --- analytics / usage ---
   overview: () => request<Overview>('GET', '/analytics/overview'),

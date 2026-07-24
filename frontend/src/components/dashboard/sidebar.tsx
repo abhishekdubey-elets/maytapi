@@ -6,25 +6,33 @@ import {
   LayoutDashboard,
   Smartphone,
   MessageSquare,
+  Send,
+  Image as ImageIcon,
   Webhook,
   KeyRound,
   BarChart3,
   Gauge,
+  ScrollText,
   CreditCard,
   Users,
   Settings,
+  ShieldAlert,
   MessageCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
 
 const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/devices', label: 'Devices', icon: Smartphone },
   { href: '/messages', label: 'Messages', icon: MessageSquare },
+  { href: '/bulk', label: 'Bulk', icon: Send },
+  { href: '/media', label: 'Media', icon: ImageIcon },
   { href: '/webhooks', label: 'Webhooks', icon: Webhook },
   { href: '/api-keys', label: 'API Keys', icon: KeyRound },
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/usage', label: 'Usage', icon: Gauge },
+  { href: '/logs', label: 'Audit Logs', icon: ScrollText },
   { href: '/billing', label: 'Billing', icon: CreditCard },
   { href: '/team', label: 'Team', icon: Users },
   { href: '/settings', label: 'Settings', icon: Settings },
@@ -32,6 +40,11 @@ const NAV = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const items = user?.is_superadmin
+    ? [...NAV, { href: '/admin', label: 'Admin', icon: ShieldAlert }]
+    : NAV;
+
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-card/40 md:flex">
       <div className="flex h-16 items-center gap-2 border-b border-border px-6">
@@ -41,7 +54,7 @@ export function Sidebar() {
         <span className="text-lg font-semibold tracking-tight">OpenMaytapi</span>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3 scrollbar-thin">
-        {NAV.map(({ href, label, icon: Icon }) => {
+        {items.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href !== '/dashboard' && pathname.startsWith(href));
           return (
             <Link

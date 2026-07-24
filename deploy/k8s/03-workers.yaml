@@ -1,0 +1,82 @@
+# Celery workers (scalable) + beat scheduler (exactly one replica).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openmaytapi-worker
+  namespace: openmaytapi
+  labels: { app: openmaytapi-worker }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: openmaytapi-worker }
+  template:
+    metadata:
+      labels: { app: openmaytapi-worker }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: worker
+          image: ghcr.io/openmaytapi/backend:latest
+          args:
+            - "celery"
+            - "-A"
+            - "app.workers.celery_app.celery"
+            - "worker"
+            - "-l"
+            - "info"
+            - "-Q"
+            - "default,webhooks,bulk,media,usage,email"
+            - "--concurrency"
+            - "8"
+          envFrom:
+            - configMapRef: { name: openmaytapi-config }
+            - secretRef: { name: openmaytapi-secrets }
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "celery -A app.workers.celery_app.celery inspect ping -d celery@$HOSTNAME"]
+            initialDelaySeconds: 45
+            periodSeconds: 60
+            timeoutSeconds: 15
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1000m", memory: "1Gi" }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: openmaytapi-worker
+  namespace: openmaytapi
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: openmaytapi-worker }
+  minReplicas: 2
+  maxReplicas: 15
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 75 } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openmaytapi-beat
+  namespace: openmaytapi
+  labels: { app: openmaytapi-beat }
+spec:
+  replicas: 1              # MUST stay at 1 — multiple beats would double-fire scheduled tasks
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: openmaytapi-beat }
+  template:
+    metadata:
+      labels: { app: openmaytapi-beat }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      containers:
+        - name: beat
+          image: ghcr.io/openmaytapi/backend:latest
+          args: ["celery", "-A", "app.workers.celery_app.celery", "beat", "-l", "info"]
+          envFrom:
+            - configMapRef: { name: openmaytapi-config }
+            - secretRef: { name: openmaytapi-secrets }
+          resources:
+            requests: { cpu: "50m", memory: "128Mi" }
+            limits: { cpu: "200m", memory: "256Mi" }

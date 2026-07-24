@@ -1,0 +1,104 @@
+# Migration job (runs to completion before/alongside a rollout), API Deployment, Service, HPA, PDB.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: openmaytapi-migrate
+  namespace: openmaytapi
+  annotations:
+    # Re-create this Job on each release (e.g. `kubectl replace --force`) or run it via a Helm pre-upgrade hook.
+    app.kubernetes.io/component: migration
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/openmaytapi/backend:latest
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef: { name: openmaytapi-config }
+            - secretRef: { name: openmaytapi-secrets }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openmaytapi-backend
+  namespace: openmaytapi
+  labels: { app: openmaytapi-backend }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: openmaytapi-backend }
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  template:
+    metadata:
+      labels: { app: openmaytapi-backend }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/metrics"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+      containers:
+        - name: backend
+          image: ghcr.io/openmaytapi/backend:latest
+          imagePullPolicy: IfNotPresent
+          args: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4", "--proxy-headers"]
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom:
+            - configMapRef: { name: openmaytapi-config }
+            - secretRef: { name: openmaytapi-secrets }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests: { cpu: "250m", memory: "512Mi" }
+            limits: { cpu: "1000m", memory: "1Gi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openmaytapi-backend
+  namespace: openmaytapi
+spec:
+  selector: { app: openmaytapi-backend }
+  ports: [{ port: 8000, targetPort: http, name: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: openmaytapi-backend
+  namespace: openmaytapi
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: openmaytapi-backend }
+  minReplicas: 3
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
+    - type: Resource
+      resource: { name: memory, target: { type: Utilization, averageUtilization: 80 } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: openmaytapi-backend
+  namespace: openmaytapi
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: { app: openmaytapi-backend }

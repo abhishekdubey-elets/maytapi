@@ -205,6 +205,100 @@ export interface Member {
   joined_at: string;
 }
 
+export interface BulkJob {
+  id: string;
+  device_id: string;
+  name: string;
+  status: string;
+  total: number;
+  processed: number;
+  succeeded: number;
+  failed: number;
+  rate_per_min: number;
+  progress_pct: number;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface BulkJobItem {
+  id: string;
+  to: string;
+  status: string;
+  message_id: string | null;
+  error: string | null;
+  attempt: number;
+  processed_at: string | null;
+}
+
+export interface CsvValidation {
+  valid: boolean;
+  row_count: number;
+  columns: string[];
+  errors: string[];
+  sample: Record<string, string>[];
+}
+
+export interface MediaItem {
+  id: string;
+  message_id: string | null;
+  storage_key: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string | null;
+  filename: string | null;
+  width: number | null;
+  height: number | null;
+  duration_ms: number | null;
+  status: string;
+  created_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  actor_user_id: string | null;
+  target_type: string | null;
+  target_id: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  metadata_: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminOrg {
+  id: string;
+  name: string;
+  slug: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  status: string;
+  is_superadmin: boolean;
+  created_at: string;
+}
+
+export interface AdminDevice {
+  id: string;
+  organization_id: string;
+  name: string;
+  status: string;
+  phone: string | null;
+  last_seen_at: string | null;
+}
+
+export interface AdminAnalytics {
+  organizations: number;
+  users: number;
+  devices: number;
+  connected_devices: number;
+  messages_sent_today: number;
+}
+
 export interface ApiError {
   error: { code: string; message: string; request_id: string | null; details: Record<string, unknown> };
 }

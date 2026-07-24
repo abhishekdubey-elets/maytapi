@@ -7,6 +7,7 @@ import { api, tokens } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { safeNext } from '@/lib/redirect';
 
 export default function VerifyMfaPage() {
   const router = useRouter();
@@ -28,7 +29,10 @@ export default function VerifyMfaPage() {
       const res = await api.verifyMfa({ mfa_token: mfaToken, code });
       tokens.setPair(res);
       sessionStorage.removeItem('om_mfa_token');
-      router.push('/dashboard');
+      // Resume wherever login was headed (e.g. an invitation link) before falling back to the dashboard.
+      const next = safeNext(sessionStorage.getItem('om_next'));
+      sessionStorage.removeItem('om_next');
+      router.push(next);
     } catch (err: any) {
       toast.error(err?.message ?? 'Invalid code');
     } finally {

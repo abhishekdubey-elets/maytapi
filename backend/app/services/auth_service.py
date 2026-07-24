@@ -122,6 +122,12 @@ class AuthService:
 
         tokens = await self._issue_token_pair(user, org_id=org.id, ip=ip, user_agent=user_agent)
         verify_token = create_purpose_token(str(user.id), "email_verify", ttl_seconds=settings.email_verify_ttl_seconds)
+        self.uow.notifications.enqueue(
+            template="verify_email",
+            organization_id=org.id,
+            user_id=user.id,
+            context={"email": user.email, "token": verify_token},
+        )
         return tokens, verify_token
 
     # ------------------------------------------------------------------ login
@@ -222,11 +228,17 @@ class AuthService:
 
     # ------------------------------------------------------------------ password reset
     async def request_password_reset(self, *, email: str) -> str | None:
-        """Returns a reset token if the account exists (caller emails it); None otherwise (no enumeration)."""
+        """Queue a reset email and return the token; None if the account does not exist (no enumeration)."""
         user = await self.uow.users.get_by_email(email.strip().lower())
         if user is None:
             return None
-        return create_purpose_token(str(user.id), "password_reset", ttl_seconds=settings.password_reset_ttl_seconds)
+        token = create_purpose_token(
+            str(user.id), "password_reset", ttl_seconds=settings.password_reset_ttl_seconds
+        )
+        self.uow.notifications.enqueue(
+            template="password_reset", user_id=user.id, context={"email": user.email, "token": token}
+        )
+        return token
 
     async def reset_password(self, *, token: str, new_password: str) -> None:
         try:

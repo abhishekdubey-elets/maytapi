@@ -95,7 +95,8 @@ async def forgot_password(req: ForgotPasswordRequest, uow: UnitOfWork = Depends(
     token = await AuthService(uow).request_password_reset(email=req.email)
     await uow.commit()
     if token:
-        logger.info("password_reset_issued", email=req.email, token_preview=token[:12])
+        # The token itself is never logged — it is a bearer credential; it goes out by email only.
+        logger.info("password_reset_issued", email=req.email)
     # Always the same response — no account enumeration.
     return Message(message="If that email exists, a reset link has been sent")
 

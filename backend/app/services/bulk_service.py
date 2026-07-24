@@ -6,7 +6,7 @@ import csv
 import io
 import uuid
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, QueueUnavailableError
 from app.core.logging import get_logger
 from app.core.utils import normalize_phone
 from app.db.uow import UnitOfWork
@@ -57,7 +57,7 @@ class BulkService:
             metadata={"total": job.total},
         )
         await self.uow.commit()
-        self._enqueue(job.id)
+        await self._enqueue(job, revert_to=BulkJobStatus.FAILED)
         return job
 
     async def get_job(self, organization_id: uuid.UUID, job_id: uuid.UUID) -> BulkJob:
@@ -78,7 +78,7 @@ class BulkService:
             raise ConflictError(f"Cannot resume a {job.status} job")
         job.status = BulkJobStatus.RUNNING
         await self.uow.commit()
-        self._enqueue(job.id)
+        await self._enqueue(job, revert_to=BulkJobStatus.PAUSED)
         return job
 
     async def cancel(self, job: BulkJob) -> BulkJob:
@@ -134,10 +134,22 @@ class BulkService:
         )
         return recipients, result
 
-    def _enqueue(self, job_id: uuid.UUID) -> None:
+    async def _enqueue(self, job: BulkJob, *, revert_to: BulkJobStatus) -> None:
+        """Hand the job to the worker queue.
+
+        A job that is persisted but never enqueued is invisible data loss: the caller sees a created
+        campaign that will never send. So a broker failure is surfaced as 503 and the job is moved to
+        ``revert_to`` (FAILED on create, PAUSED on resume) rather than being left in a state that
+        claims work is in flight.
+        """
         try:
             from app.workers.tasks.bulk import process_bulk_job
 
-            process_bulk_job.delay(str(job_id))
+            process_bulk_job.delay(str(job.id))
         except Exception as exc:
-            logger.warning("bulk_enqueue_failed", job_id=str(job_id), error=str(exc))
+            logger.error("bulk_enqueue_failed", job_id=str(job.id), error=str(exc))
+            job.status = revert_to
+            await self.uow.commit()
+            raise QueueUnavailableError(
+                "Job was saved but could not be queued for sending; no messages will go out."
+            ) from exc

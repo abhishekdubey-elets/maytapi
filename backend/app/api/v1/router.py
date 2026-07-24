@@ -12,6 +12,7 @@ from app.api.v1.routes import (
     admin,
     analytics,
     api_keys,
+    audit,
     auth,
     billing,
     bulk,
@@ -36,5 +37,6 @@ api_router.include_router(bulk.router)
 api_router.include_router(analytics.router)
 api_router.include_router(analytics.usage_router)
 api_router.include_router(billing.router)
+api_router.include_router(audit.router)
 api_router.include_router(admin.router)
 api_router.include_router(ws.router)

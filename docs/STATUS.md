@@ -64,8 +64,16 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
      (send + browse), **webhooks** (endpoints + deliveries), **api-keys** (scoped, reveal-once),
      **analytics**, **usage** (meters), **billing** (plans + checkout), **team** (invite), **settings** (2FA)
 - ✅ **Verified: `tsc --noEmit` clean + `next build` succeeds (17 routes, production build)**
-- ⏳ Secondary pages: media browser, audit-log viewer, super-admin panel
+- ✅ **Bulk** page (CSV upload + validation, progress bars, pause/resume/cancel, per-recipient results)
+- ✅ **Media** page (library grid, type filters, authenticated upload/download)
+- ✅ **Audit Logs** page (filterable trail) — backed by a new `GET /audit` API
+- ✅ **Admin** page (superadmin-only: global stats, platform health, orgs/users/devices, disable/enable,
+     force-logout) — sidebar entry appears only for superadmins
 - ℹ️ Bumped Next to 14.2.35 (patched the flagged advisory)
+
+### Backend gaps closed alongside the UI
+- ✅ `GET /audit` — paginated, filterable audit trail (the repo recorded entries but nothing could read them)
+- ✅ `GET /media` — paginated media library listing (upload/get/download existed; list did not)
 
 **Phase 3 dashboard is functional and builds for production.**
 
