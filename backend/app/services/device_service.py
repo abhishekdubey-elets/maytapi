@@ -74,12 +74,12 @@ class DeviceService:
                 from app.infra.redis import idempotency_set
 
                 may_restart = await idempotency_set(f"qr-restart:{device.id}", "1", ttl_seconds=20)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 may_restart = False
             if may_restart:
                 try:
                     await self.bridge.create_session(device.id, device.organization_id)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("bridge_qr_restart_failed", device_id=str(device.id), error=str(exc))
                 for _ in range(10):  # up to ~4s for Baileys to emit the first QR
                     await asyncio.sleep(0.4)

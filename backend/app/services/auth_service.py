@@ -10,7 +10,6 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-
 from app.core.config import settings
 from app.core.errors import AuthenticationError, ConflictError, NotFoundError, ValidationAppError
 from app.core.security import (

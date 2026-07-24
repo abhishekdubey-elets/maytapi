@@ -345,7 +345,7 @@ class MessageService:
             # rejecting: if the session is actually connected, sync the row and proceed.
             try:
                 live = await self.bridge.get_session(device.id)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 live = None
             if live is not None and live.status == "connected":
                 device.status = DeviceStatus.CONNECTED

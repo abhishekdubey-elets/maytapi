@@ -58,6 +58,21 @@
   }
 }
 
+@layer base {
+  /* Kill ambient/looping motion for users who ask for it. The landing page runs several infinite
+     animations (drifting orbs, marquee, pulse rings); honouring this is not optional. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
 @layer utilities {
   .scrollbar-thin::-webkit-scrollbar {
     width: 8px;
