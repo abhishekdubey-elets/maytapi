@@ -1,16 +1,26 @@
 """Bulk messaging job processor.
 
-Processes a job one rate-limited batch per invocation, then re-enqueues itself with a countdown that honors
-``rate_per_min``. Pause/cancel are honored between batches (a paused job simply stops re-enqueuing; resuming
-re-triggers it), giving natural pause/resume/cancel semantics without a long-running worker.
+Processes one batch per invocation, then re-enqueues itself. Three deliberate anti-ban behaviours:
+
+* **Per-message pacing** — messages are spaced individually rather than fired as a burst. A tight
+  loop of 25 sends followed by a long idle is nothing like human traffic.
+* **Jitter** — every wait and the batch size are randomised. A perfectly uniform cadence is one of
+  the easiest automation fingerprints to spot.
+* **Daily cap** — each device is held to ``settings.bulk_daily_cap_per_device`` outbound messages
+  per UTC day; on reaching it the job defers rather than pushing on.
+
+Pause/cancel are honored *between individual messages*, so a paced batch that runs for a minute
+still stops promptly.
 """
 
 from __future__ import annotations
 
-import math
+import asyncio
+import random
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.session import session_scope
 from app.domain.enums import BulkItemStatus, BulkJobStatus
@@ -20,6 +30,27 @@ from app.workers.celery_app import celery, run_async
 logger = get_logger("bulk_worker")
 
 MAX_BATCH = 25
+# Every delay is randomised by +/- this fraction of its nominal value.
+JITTER = 0.35
+# Batch size is drawn from [BATCH_MIN_FRACTION * ceiling, ceiling] so invocations differ in size.
+BATCH_MIN_FRACTION = 0.6
+# Once a device is capped, re-check no less often than this (bounds the countdown so a lost
+# schedule costs at most an hour rather than a whole day).
+CAP_RECHECK_MAX_SECONDS = 3600
+
+
+def _jitter(seconds: float) -> float:
+    """Randomise a delay by +/-JITTER.
+
+    ``random`` is correct here: this is traffic shaping, not a security decision, so a CSPRNG would
+    buy nothing.
+    """
+    return max(0.0, seconds * random.uniform(1 - JITTER, 1 + JITTER))  # noqa: S311
+
+
+def _seconds_until_utc_midnight(now: datetime) -> int:
+    tomorrow = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1, int((tomorrow - now).total_seconds()))
 
 
 @celery.task(name="bulk.process_job")
@@ -46,7 +77,31 @@ async def _process(job_id: str) -> dict:
             job.status = BulkJobStatus.RUNNING
             job.started_at = datetime.now(UTC)
 
-        batch_size = max(1, min(MAX_BATCH, job.rate_per_min))
+        # Nominal seconds between two messages; jitter is applied per wait.
+        interval = 60.0 / max(1, job.rate_per_min)
+
+        # --- daily cap -------------------------------------------------------------------
+        cap = settings.bulk_daily_cap_per_device
+        sent_today = await uow.messages.count_sent_today(job.device_id)
+        allowance = cap - sent_today
+        if allowance <= 0:
+            await session.commit()
+            delay = min(_seconds_until_utc_midnight(datetime.now(UTC)), CAP_RECHECK_MAX_SECONDS)
+            logger.info(
+                "bulk_daily_cap_reached",
+                job_id=job_id,
+                device_id=str(job.device_id),
+                sent_today=sent_today,
+                cap=cap,
+                retry_in_seconds=delay,
+            )
+            process_bulk_job.apply_async((job_id,), countdown=delay)
+            return {"deferred": "daily_cap", "sent_today": sent_today, "cap": cap}
+
+        # --- batch sizing ----------------------------------------------------------------
+        ceiling = max(1, min(MAX_BATCH, job.rate_per_min))
+        low = max(1, int(ceiling * BATCH_MIN_FRACTION))
+        batch_size = min(random.randint(low, ceiling), allowance)  # noqa: S311
         items = await uow.bulk_items.next_pending_batch(job.id, limit=batch_size)
         if not items:
             job.status = BulkJobStatus.COMPLETED
@@ -55,7 +110,10 @@ async def _process(job_id: str) -> dict:
             return {"completed": True, "processed": job.processed}
 
         service = MessageService(uow)
-        for item in items:
+        processed_now = 0
+        last_index = len(items) - 1
+
+        for idx, item in enumerate(items):
             text = _render(job.template.get("text", ""), item.variables)
             try:
                 req = SendMessageRequest(device_id=job.device_id, to=item.to, text=text)
@@ -70,19 +128,33 @@ async def _process(job_id: str) -> dict:
             item.attempt += 1
             item.processed_at = datetime.now(UTC)
             job.processed += 1
-        await session.commit()
+            processed_now += 1
+            # Commit per message. A paced batch runs for ~a minute, so progress has to be durable
+            # and visible as it happens instead of landing in one jump at the end.
+            await session.commit()
 
-        # More to do? Re-enqueue honoring the rate limit.
+            if idx == last_index:
+                break
+
+            # Pick up a pause/cancel issued mid-batch rather than making the operator wait it out.
+            # expire_on_commit is off, so the status must be re-read explicitly.
+            await session.refresh(job)
+            if job.status != BulkJobStatus.RUNNING:
+                logger.info("bulk_stopped_mid_batch", job_id=job_id, status=str(job.status))
+                return {"stopped": str(job.status), "processed": job.processed}
+
+            await asyncio.sleep(_jitter(interval))
+
         remaining = job.total - job.processed
         if remaining > 0 and job.status == BulkJobStatus.RUNNING:
-            countdown = math.ceil(60 * len(items) / max(1, job.rate_per_min))
-            process_bulk_job.apply_async((job_id,), countdown=countdown)
+            # Gap to the next message slot, jittered like the in-batch waits.
+            process_bulk_job.apply_async((job_id,), countdown=max(1, round(_jitter(interval))))
         elif remaining <= 0:
             job.status = BulkJobStatus.COMPLETED
             job.finished_at = datetime.now(UTC)
             await session.commit()
 
-    return {"processed_batch": len(items), "total_processed": job.processed}
+        return {"processed_batch": processed_now, "total_processed": job.processed}
 
 
 def _render(template: str, variables: dict) -> str:

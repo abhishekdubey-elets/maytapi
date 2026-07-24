@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.domain.enums import MessageDirection, MessageStatus, MessageType
 from app.models.message import Media, Message
@@ -23,6 +23,25 @@ class MessageRepository(OrgScopedRepository[Message]):
     async def get_by_wa_id(self, device_id: uuid.UUID, wa_message_id: str) -> Message | None:
         stmt = select(Message).where(Message.device_id == device_id, Message.wa_message_id == wa_message_id)
         return await self._one(stmt)
+
+    async def count_sent_today(self, device_id: uuid.UUID) -> int:
+        """Outbound messages this device has sent since UTC midnight.
+
+        Drives the bulk daily cap. Counts *all* outbound traffic, not just bulk, because WhatsApp
+        judges the number's total behaviour -- a campaign plus heavy manual sending is what gets a
+        number flagged, and a bulk-only counter would miss half the picture.
+        """
+        start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        stmt = (
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.device_id == device_id,
+                Message.direction == MessageDirection.OUTBOUND,
+                Message.created_at >= start,
+            )
+        )
+        return int((await self.session.execute(stmt)).scalar_one() or 0)
 
     async def list_conversations(
         self, organization_id: uuid.UUID, *, device_id: uuid.UUID | None = None, limit: int = 100

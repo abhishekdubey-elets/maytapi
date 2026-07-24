@@ -133,7 +133,9 @@ function NewJobDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
   const [deviceId, setDeviceId] = useState('');
   const [name, setName] = useState('');
   const [template, setTemplate] = useState('');
-  const [rate, setRate] = useState(30);
+  // 12/min ≈ one message every 5s — matches the backend default and is the safer pace for an
+  // unofficial WhatsApp client. Raising it increases ban risk.
+  const [rate, setRate] = useState(12);
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<CsvValidation | null>(null);
 

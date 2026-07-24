@@ -39,7 +39,7 @@ async def create_job_from_csv(
     device_id: uuid.UUID = Form(...),
     name: str = Form(...),
     template_text: str = Form(...),
-    rate_per_min: int = Form(default=30),
+    rate_per_min: int = Form(default=12),
     file: UploadFile = File(...),
     ctx: OrgContext = Depends(_WRITE),
     uow: UnitOfWork = Depends(get_uow),

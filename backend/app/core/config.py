@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     trusted_hosts: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
     default_rate_limit_per_min: int = 120
 
+    # --- Bulk sending guardrails ---
+    # Ceiling on outbound messages per device per UTC day. WhatsApp bans are driven far more by
+    # recipient reports and "obvious automation" volume than by raw throughput, so this is a
+    # deliberate brake: a bulk job that hits the cap defers to the next day instead of pushing on.
+    bulk_daily_cap_per_device: int = 250
+
     # ------------------------------------------------------------------ validators
     @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod

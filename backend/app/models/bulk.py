@@ -32,7 +32,7 @@ class BulkJob(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     succeeded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    rate_per_min: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    rate_per_min: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
     template: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

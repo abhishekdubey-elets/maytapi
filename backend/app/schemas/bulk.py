@@ -23,7 +23,9 @@ class BulkJobCreate(BaseModel):
     device_id: uuid.UUID
     name: str = Field(min_length=1, max_length=160)
     template: BulkTemplate
-    rate_per_min: int = Field(default=30, ge=1, le=6000)
+    # 12/min ≈ one message every 5s. Deliberately conservative: unofficial WhatsApp clients get
+    # numbers banned on "obvious automation" volume, so the default favours surviving over throughput.
+    rate_per_min: int = Field(default=12, ge=1, le=6000)
     recipients: list[BulkRecipient] = Field(min_length=1, max_length=100_000)
 
 
