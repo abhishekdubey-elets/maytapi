@@ -131,7 +131,19 @@ export default function ApiKeysPage() {
               ))}
             </div>
           </div>
-          <Button className="w-full" loading={create.isPending} onClick={() => create.mutate()}>Create key</Button>
+          {selected.length === 0 && (
+            <p className="text-xs text-destructive">
+              Select at least one scope — a key with no scopes can authenticate but is denied on every endpoint.
+            </p>
+          )}
+          <Button
+            className="w-full"
+            loading={create.isPending}
+            disabled={selected.length === 0}
+            onClick={() => create.mutate()}
+          >
+            Create key
+          </Button>
         </div>
       </Dialog>
 

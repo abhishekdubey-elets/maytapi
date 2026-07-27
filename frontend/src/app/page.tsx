@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { tokens } from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { Reveal } from '@/components/landing/reveal';
 import { cn } from '@/lib/utils';
 
@@ -284,6 +285,7 @@ export default function LandingPage() {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
             {authed ? (
               <Link href="/dashboard">
                 <Button size="sm">
