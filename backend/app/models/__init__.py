@@ -6,6 +6,19 @@ Alembic's ``env.py`` imports ``app.models`` so autogenerate sees the full schema
 from __future__ import annotations
 
 from app.db.base import Base
+from app.models.agent import (
+    AgentApproval,
+    AgentConfig,
+    AgentContact,
+    AgentConversation,
+    AgentHttpTool,
+    AgentMemory,
+    AgentRun,
+    AgentStep,
+    AgentToolCall,
+    KnowledgeChunk,
+    KnowledgeDocument,
+)
 from app.models.api_key import ApiKey
 from app.models.audit import AuditLog
 from app.models.billing import Invoice, Plan, Subscription
@@ -26,6 +39,15 @@ from app.models.user import MfaCredential, RefreshToken, User
 from app.models.webhook import Event, WebhookDelivery, WebhookEndpoint
 
 __all__ = [
+    "AgentApproval",
+    "AgentConfig",
+    "AgentContact",
+    "AgentConversation",
+    "AgentHttpTool",
+    "AgentMemory",
+    "AgentRun",
+    "AgentStep",
+    "AgentToolCall",
     "ApiKey",
     "AuditLog",
     "Base",
@@ -35,6 +57,8 @@ __all__ = [
     "Event",
     "Invitation",
     "Invoice",
+    "KnowledgeChunk",
+    "KnowledgeDocument",
     "Media",
     "Membership",
     "Message",

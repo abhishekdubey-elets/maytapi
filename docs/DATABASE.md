@@ -358,3 +358,20 @@ CREATE INDEX        ix_audit_org_created   ON audit_log (organization_id, create
 Alembic. Baseline migration creates enums + all tables + indexes. Subsequent changes are additive and
 reversible; destructive changes ship as two-phase (add nullable → backfill → enforce). CI runs
 `alembic upgrade head` against an ephemeral Postgres and asserts `alembic check` shows no drift from models.
+
+
+## AI agent tables
+
+All tenant-owned (`organization_id`), added by migration `8fe337fd96c0` (requires the `vector` extension):
+
+| Table | Purpose |
+|---|---|
+| `agent_config` | org default (`device_id` NULL, partial unique index) + per-device overrides |
+| `agent_contact` | WhatsApp counterpart per device (`UNIQUE(device_id, jid)`), pause/block state |
+| `agent_conversation` | bounded episode of a chat; transcript = `message` rows of the chat since `created_at` |
+| `agent_run` / `agent_step` | one run per inbound message (`trigger_message_id` UNIQUE), safe execution metadata, tokens, cost |
+| `agent_tool_call` | every proposed tool call with status, args, result/error, latency |
+| `agent_approval` | high-risk actions awaiting a human decision (code, args hash, expiry) |
+| `agent_memory` | per-contact long-term memory, `vector(1536)` + HNSW cosine index |
+| `knowledge_document` / `knowledge_chunk` | org knowledge base, `vector(1536)` + HNSW cosine index |
+| `agent_http_tool` | org-defined HTTPS tools (schema, URL, risk, roles, signing secret) |

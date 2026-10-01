@@ -21,6 +21,11 @@ os.environ.setdefault("OPENMAYTAPI_STORAGE_BACKEND", "local")
 os.environ.setdefault("OPENMAYTAPI_LOCAL_STORAGE_DIR", os.path.join(os.getcwd(), ".pytest-media"))
 os.environ.setdefault("OPENMAYTAPI_BRIDGE_INTERNAL_TOKEN", "test-bridge-token")
 os.environ.setdefault("OPENMAYTAPI_PROMETHEUS_ENABLED", "false")
+# AI agent: deterministic providers - the suite never needs OpenAI/Anthropic credentials or network access.
+os.environ.setdefault("OPENMAYTAPI_LLM_PROVIDER", "mock")
+os.environ.setdefault("OPENMAYTAPI_EMBEDDING_PROVIDER", "mock")
+# The hashing embedder is lexical, so its cosine scores run lower than a real embedding model's.
+os.environ.setdefault("OPENMAYTAPI_RAG_MIN_SIMILARITY", "0.1")
 
 import app.infra.bridge.client as bridge_client_module
 import app.infra.redis as redis_module
@@ -31,6 +36,7 @@ from app.db.session import get_engine
 from app.db.uow import UnitOfWork
 from app.models import Base
 from app.services.bootstrap import bootstrap_all
+from sqlalchemy import text
 
 from tests.fakes import FakeBridge
 
@@ -64,6 +70,7 @@ def _database():
         for _ in range(30):
             try:
                 async with get_engine().begin() as conn:
+                    await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))  # AI agent embeddings
                     await conn.run_sync(Base.metadata.drop_all)
                     await conn.run_sync(Base.metadata.create_all)
                 last = None

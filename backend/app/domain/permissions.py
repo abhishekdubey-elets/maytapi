@@ -49,6 +49,10 @@ class Permission:
     BILLING_READ = "billing:read"
     BILLING_WRITE = "billing:write"
 
+    AGENT_READ = "agent:read"
+    AGENT_WRITE = "agent:write"
+    AGENT_APPROVE = "agent:approve"
+
 
 ALL_PERMISSIONS: dict[str, str] = {
     Permission.ORG_READ: "View organization details",
@@ -77,6 +81,9 @@ ALL_PERMISSIONS: dict[str, str] = {
     Permission.AUDIT_READ: "View audit logs",
     Permission.BILLING_READ: "View billing",
     Permission.BILLING_WRITE: "Manage billing and subscriptions",
+    Permission.AGENT_READ: "View AI agent configuration, conversations, runs and knowledge base",
+    Permission.AGENT_WRITE: "Configure the AI agent, its tools and knowledge base",
+    Permission.AGENT_APPROVE: "Approve or reject high-risk AI agent actions",
 }
 
 _READ_ONLY = {
@@ -93,6 +100,7 @@ _READ_ONLY = {
     Permission.USAGE_READ,
     Permission.AUDIT_READ,
     Permission.BILLING_READ,
+    Permission.AGENT_READ,
 }
 
 _DEVELOPER = _READ_ONLY | {
@@ -103,9 +111,11 @@ _DEVELOPER = _READ_ONLY | {
     Permission.MEDIA_WRITE,
     Permission.WEBHOOKS_WRITE,
     Permission.BULK_WRITE,
+    Permission.AGENT_WRITE,
 }
 
 _ADMIN = _DEVELOPER | {
+    Permission.AGENT_APPROVE,
     Permission.ORG_WRITE,
     Permission.MEMBERS_INVITE,
     Permission.MEMBERS_WRITE,
@@ -138,6 +148,8 @@ API_KEY_SCOPES: set[str] = {
     Permission.BULK_WRITE,
     Permission.ANALYTICS_READ,
     Permission.USAGE_READ,
+    Permission.AGENT_READ,
+    Permission.AGENT_WRITE,
 }
 
 

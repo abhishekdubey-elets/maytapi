@@ -13,6 +13,19 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import SessionFactory
+from app.repositories.agent import (
+    AgentApprovalRepository,
+    AgentConfigRepository,
+    AgentContactRepository,
+    AgentConversationRepository,
+    AgentHttpToolRepository,
+    AgentMemoryRepository,
+    AgentRunRepository,
+    AgentStepRepository,
+    AgentToolCallRepository,
+    KnowledgeChunkRepository,
+    KnowledgeDocumentRepository,
+)
 from app.repositories.api_keys import ApiKeyRepository
 from app.repositories.audit import AuditRepository
 from app.repositories.billing import InvoiceRepository, PlanRepository, SubscriptionRepository
@@ -171,3 +184,48 @@ class UnitOfWork:
     @property
     def notifications(self) -> NotificationRepository:
         return self._repo("notifications", NotificationRepository)
+
+    # --- AI agent -----------------------------------------------------------
+    @property
+    def agent_configs(self) -> AgentConfigRepository:
+        return self._repo("agent_configs", AgentConfigRepository)
+
+    @property
+    def agent_contacts(self) -> AgentContactRepository:
+        return self._repo("agent_contacts", AgentContactRepository)
+
+    @property
+    def agent_conversations(self) -> AgentConversationRepository:
+        return self._repo("agent_conversations", AgentConversationRepository)
+
+    @property
+    def agent_runs(self) -> AgentRunRepository:
+        return self._repo("agent_runs", AgentRunRepository)
+
+    @property
+    def agent_steps(self) -> AgentStepRepository:
+        return self._repo("agent_steps", AgentStepRepository)
+
+    @property
+    def agent_tool_calls(self) -> AgentToolCallRepository:
+        return self._repo("agent_tool_calls", AgentToolCallRepository)
+
+    @property
+    def agent_approvals(self) -> AgentApprovalRepository:
+        return self._repo("agent_approvals", AgentApprovalRepository)
+
+    @property
+    def agent_memories(self) -> AgentMemoryRepository:
+        return self._repo("agent_memories", AgentMemoryRepository)
+
+    @property
+    def knowledge_documents(self) -> KnowledgeDocumentRepository:
+        return self._repo("knowledge_documents", KnowledgeDocumentRepository)
+
+    @property
+    def knowledge_chunks(self) -> KnowledgeChunkRepository:
+        return self._repo("knowledge_chunks", KnowledgeChunkRepository)
+
+    @property
+    def agent_http_tools(self) -> AgentHttpToolRepository:
+        return self._repo("agent_http_tools", AgentHttpToolRepository)

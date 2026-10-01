@@ -18,7 +18,8 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector is required by the AI agent tables (ephemeral CI DB, so the Debian-based image is fine).
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

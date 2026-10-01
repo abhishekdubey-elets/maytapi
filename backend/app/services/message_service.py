@@ -182,9 +182,7 @@ class MessageService:
     async def list_messages(self, org_id: uuid.UUID, **filters: object):
         return await self.uow.messages.paginate(org_id, **filters)  # type: ignore[arg-type]
 
-    async def list_conversations(
-        self, org_id: uuid.UUID, *, device_id: uuid.UUID | None = None
-    ) -> list[Message]:
+    async def list_conversations(self, org_id: uuid.UUID, *, device_id: uuid.UUID | None = None) -> list[Message]:
         return await self.uow.messages.list_conversations(org_id, device_id=device_id)
 
     async def list_groups(self, org_id: uuid.UUID, device_id: uuid.UUID) -> list[dict]:
@@ -265,6 +263,12 @@ class MessageService:
     async def ingest_inbound(self, device: Device, data: dict) -> Message:
         """Persist an inbound message emitted by the bridge (``message.received``)."""
         msg_type = MessageType(data.get("type", "text"))
+        payload = dict(data.get("payload", {k: v for k, v in data.items() if k in ("text", "caption")}))
+        # Additive: keep the sender's display name and, in groups, the actual sender. The AI agent uses both;
+        # webhook consumers just see two extra optional fields.
+        for extra in ("push_name", "participant"):
+            if data.get(extra):
+                payload.setdefault(extra, data[extra])
         message = Message(
             organization_id=device.organization_id,
             device_id=device.id,
@@ -274,7 +278,7 @@ class MessageService:
             chat_jid=data.get("chat_jid") or data.get("from"),
             from_jid=data.get("from"),
             to_jid=device.wa_jid,
-            payload=data.get("payload", {k: v for k, v in data.items() if k in ("text", "caption")}),
+            payload=payload,
             status=MessageStatus.RECEIVED,
             timestamp=_parse_ts(data.get("timestamp")),
         )

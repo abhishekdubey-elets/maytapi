@@ -31,6 +31,31 @@ import type {
   WebhookEndpoint,
   WebhookEndpointCreated,
 } from './types';
+import type {
+  Ack,
+  AgentApproval,
+  AgentConfig,
+  AgentConfigBundle,
+  AgentConfigIn,
+  AgentContact,
+  AgentConversation,
+  AgentRun,
+  AgentRunDetail,
+  AgentStats,
+  AgentToolCall,
+  AgentToolInfo,
+  ApprovalDecision,
+  ContactUpdate,
+  ConversationTimeline,
+  HttpTool,
+  HttpToolCreated,
+  HttpToolIn,
+  HttpToolUpdate,
+  KnowledgeDocument,
+  KnowledgeSearchResult,
+  PlaygroundIn,
+  PlaygroundOut,
+} from './agent-types';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000/api/v1';
 
@@ -303,4 +328,56 @@ export const api = {
   plans: () => request<Plan[]>('GET', '/billing/plans'),
   subscription: () => request<Subscription>('GET', '/billing/subscription'),
   checkout: (plan_code: string) => request<{ checkout_url: string }>('POST', '/billing/checkout', { body: { plan_code } }),
+
+  // --- AI agent ---
+  agent: {
+    config: () => request<AgentConfigBundle>('GET', '/agent/config'),
+    saveConfig: (body: AgentConfigIn, deviceId?: string | null) =>
+      request<AgentConfig>('PUT', `/agent/config${qs({ device_id: deviceId })}`, { body }),
+    deleteOverride: (deviceId: string) => request<Ack>('DELETE', `/agent/config/devices/${deviceId}`),
+    playground: (body: PlaygroundIn) => request<PlaygroundOut>('POST', '/agent/playground', { body }),
+    contacts: (params: { device_id?: string; limit?: number; cursor?: string } = {}) =>
+      request<Page<AgentContact>>('GET', `/agent/contacts${qs(params)}`),
+    updateContact: (id: string, body: ContactUpdate) =>
+      request<AgentContact>('PATCH', `/agent/contacts/${id}`, { body }),
+    conversations: (params: { status?: string; device_id?: string; limit?: number; cursor?: string } = {}) =>
+      request<Page<AgentConversation>>('GET', `/agent/conversations${qs(params)}`),
+    timeline: (id: string) => request<ConversationTimeline>('GET', `/agent/conversations/${id}/timeline`),
+    runs: (params: { status?: string; device_id?: string; limit?: number; cursor?: string } = {}) =>
+      request<Page<AgentRun>>('GET', `/agent/runs${qs(params)}`),
+    run: (id: string) => request<AgentRunDetail>('GET', `/agent/runs/${id}`),
+    tools: () => request<AgentToolInfo[]>('GET', '/agent/tools'),
+    toolCalls: (params: { tool?: string; status?: string; limit?: number; cursor?: string } = {}) =>
+      request<Page<AgentToolCall>>('GET', `/agent/tool-calls${qs(params)}`),
+    createHttpTool: (body: HttpToolIn) => request<HttpToolCreated>('POST', '/agent/http-tools', { body }),
+    updateHttpTool: (id: string, body: HttpToolUpdate) =>
+      request<HttpTool>('PATCH', `/agent/http-tools/${id}`, { body }),
+    deleteHttpTool: (id: string) => request<Ack>('DELETE', `/agent/http-tools/${id}`),
+    approvals: (params: { status?: string; limit?: number; cursor?: string } = {}) =>
+      request<Page<AgentApproval>>('GET', `/agent/approvals${qs(params)}`),
+    approve: (id: string) => request<ApprovalDecision>('POST', `/agent/approvals/${id}/approve`),
+    reject: (id: string) => request<ApprovalDecision>('POST', `/agent/approvals/${id}/reject`),
+    documents: (params: { limit?: number; cursor?: string } = {}) =>
+      request<Page<KnowledgeDocument>>('GET', `/agent/knowledge/documents${qs(params)}`),
+    uploadDocument: (file: File, title?: string) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      if (title) fd.append('title', title);
+      return request<KnowledgeDocument>('POST', '/agent/knowledge/documents', { body: fd });
+    },
+    deleteDocument: (id: string) => request<Ack>('DELETE', `/agent/knowledge/documents/${id}`),
+    searchKnowledge: (body: { query: string; top_k?: number; min_similarity?: number | null }) =>
+      request<KnowledgeSearchResult>('POST', '/agent/knowledge/search', { body }),
+    stats: (hours = 24) => request<AgentStats>('GET', `/agent/stats?hours=${hours}`),
+  },
 };
+
+/** Build a query string from defined, non-empty params (includes the leading `?` when non-empty). */
+function qs(params: Record<string, string | number | undefined | null>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+  }
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}

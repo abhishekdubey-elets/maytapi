@@ -200,3 +200,11 @@ Verify within a 300s window to prevent replay.
 
 The machine-readable OpenAPI 3.1 document is served at `/openapi.json` and rendered at `/docs` (Swagger) and
 `/redoc`. A Postman collection and Insomnia export are generated from it in [`docs/collections/`](collections/).
+
+
+## AI agent
+
+Endpoints under `/api/v1/agent` (permissions `agent:read` / `agent:write` / `agent:approve`; JWT or API key):
+configuration, playground, contacts, conversations and execution timelines, runs, tools and org HTTP tools,
+approvals, knowledge base, stats. See [`AI_AGENT.md`](AI_AGENT.md) for behaviour and Swagger (`/docs`, tag
+**ai-agent**) for schemas. New webhook events: `agent.reply_sent`, `agent.handoff`, `agent.approval_requested`.

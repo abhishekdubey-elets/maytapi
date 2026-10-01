@@ -101,3 +101,20 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
      Postgres service + coverage; bridge syntax; Docker image builds for backend + bridge
 - ✅ Security headers, request-id correlation, Argon2/JWT/HMAC, envelope encryption (in Phase 2)
 - ⏳ Secrets manager, backups, autoscaling, chaos/runbooks, mypy gate
+
+## Phase 11 — AI agent
+- ✅ Provider-neutral LLM layer (OpenAI, Anthropic, deterministic mock) + embeddings (OpenAI, hashing mock)
+- ✅ Per-org config with per-device overrides; tenant instructions layered below platform security rules
+- ✅ Inbound pipeline hooked into event ingest (after commit → Celery queue `agent`); replies via `MessageService`
+- ✅ Bounded agent loop: steps / tool calls / per-tool cap / duplicate suppression / deadline / cost / org daily tokens
+- ✅ Tools: knowledge search, read document, calculator, datetime, contact profile, save memory, request human,
+     web search (opt-in), send WhatsApp message (operator, high risk) + **org-defined HTTPS tools** (signed, SSRF-guarded)
+- ✅ Human approvals: dashboard (`agent:approve`) or operator `APPROVE <code>`; CAS + expiry + hash + role re-check
+- ✅ Memory: recent window, rolling summaries, per-contact pgvector memories, episodes on close
+- ✅ Knowledge base (PDF/TXT/MD/DOCX) with pgvector HNSW + hybrid rerank
+- ✅ Prompt-injection envelopes, human takeover, pause/block, per-contact rate limit, commands
+- ✅ Migration (pgvector ext, 11 tables, HNSW, permission grants) — up/down/`alembic check` verified
+- ✅ Postgres image: `postgres:16-alpine` + pgvector (`deploy/postgres`) — keeps existing volumes compatible
+- ✅ Tests: +33 (integration + unit); full suite 66/66 green against real Postgres + pgvector
+- ✅ Dashboard: AI Agent section (overview/config/playground, conversations timeline, runs, knowledge, tools, approvals)
+

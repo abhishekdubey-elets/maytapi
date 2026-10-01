@@ -14,6 +14,8 @@ from app.db.uow import UnitOfWork
 from app.domain.enums import DeviceStatus, EventType
 from app.infra.bridge.schemas import BridgeEvent
 from app.infra.redis import publish
+from app.services.agent import jobs as agent_jobs
+from app.services.agent.inbound import agent_should_handle
 from app.services.device_service import DeviceService
 from app.services.message_service import MessageService
 from app.services.webhook_service import WebhookService
@@ -33,6 +35,7 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
 
     org_id = device.organization_id
     devices = DeviceService(uow)
+    agent_message_id: uuid.UUID | None = None
     messages = MessageService(uow)
     webhooks = WebhookService(uow)
 
@@ -76,6 +79,8 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
             await webhooks.record_event(
                 organization_id=org_id, event_type=EventType.MEDIA_RECEIVED, device_id=device.id, data=payload
             )
+        if await agent_should_handle(uow, device, message):
+            agent_message_id = message.id
 
     elif event.type == "message.status":
         message = await messages.apply_status(device, event.data)
@@ -100,6 +105,10 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
         )
 
     await uow.commit()
+
+    # After commit, so the worker can see the message. The agent never runs inside the bridge's request.
+    if agent_message_id is not None:
+        agent_jobs.enqueue("handle_inbound", message_id=str(agent_message_id))
 
 
 async def _realtime(org_id: object, payload: dict) -> None:
