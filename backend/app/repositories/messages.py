@@ -50,9 +50,7 @@ class MessageRepository(OrgScopedRepository[Message]):
 
         Uses PostgreSQL ``DISTINCT ON (chat_jid)`` to collapse each chat to its newest message.
         """
-        stmt = select(Message).where(
-            Message.organization_id == organization_id, Message.chat_jid.isnot(None)
-        )
+        stmt = select(Message).where(Message.organization_id == organization_id, Message.chat_jid.isnot(None))
         if device_id is not None:
             stmt = stmt.where(Message.device_id == device_id)
         stmt = stmt.distinct(Message.chat_jid).order_by(Message.chat_jid, Message.created_at.desc())
