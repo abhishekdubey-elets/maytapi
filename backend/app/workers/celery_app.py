@@ -36,6 +36,7 @@ celery.conf.update(
         "usage.*": {"queue": "usage"},
         "email.*": {"queue": "email"},
         "agent.*": {"queue": "agent"},
+        "employee.*": {"queue": "employee"},
     },
     beat_schedule={
         "sweep-due-webhooks": {

@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.domain.enums import ContactRole, EventType, ToolRisk
+from app.domain.permissions import Permission
 from app.services.agent.tools.base import ApprovalPreview, Tool, ToolContext, ToolResult
 
 # ============================================================================ knowledge
@@ -36,6 +37,8 @@ class KnowledgeSearchTool(Tool):
         "Returns relevant passages with document titles. Use it before answering business questions."
     )
     input_model = KnowledgeSearchInput
+    allowed_roles = frozenset({ContactRole.CUSTOMER, ContactRole.OPERATOR, ContactRole.EMPLOYEE})
+    required_permissions = frozenset({Permission.AGENT_READ})
 
     async def execute(self, args: KnowledgeSearchInput, ctx: ToolContext) -> ToolResult:  # type: ignore[override]
         from app.services.agent.knowledge import KnowledgeService
@@ -51,7 +54,10 @@ class KnowledgeSearchTool(Tool):
 
 
 class ReadDocumentInput(BaseModel):
-    title: str = Field(..., min_length=2, max_length=200, description="Full or partial document title")
+    title: str = Field(..., min_length=2, max_length=200, description="Full or partial document title (or file name)")
+    query: str | None = Field(
+        None, max_length=200, description="Topic to focus on in a long document, e.g. 'artificial intelligence'"
+    )
 
 
 class ReadDocumentTool(Tool):
@@ -60,14 +66,30 @@ class ReadDocumentTool(Tool):
         "Read a knowledge-base document by (partial) title, e.g. to summarize it. Long documents are truncated."
     )
     input_model = ReadDocumentInput
+    allowed_roles = frozenset({ContactRole.CUSTOMER, ContactRole.OPERATOR, ContactRole.EMPLOYEE})
+    required_permissions = frozenset({Permission.AGENT_READ})
 
     async def execute(self, args: ReadDocumentInput, ctx: ToolContext) -> ToolResult:  # type: ignore[override]
         docs = await ctx.uow.knowledge_documents.find_by_title(ctx.org_id, args.title)
         if not docs:
-            return ToolResult(ok=True, summary="No matching document", data={"found": False})
+            available = await ctx.uow.knowledge_documents.list_titles(ctx.org_id)
+            return ToolResult(
+                ok=True,
+                summary="No matching document",
+                data={"found": False, "available_documents": available},
+            )
         doc = docs[0]
+        chunks = await ctx.uow.knowledge_chunks.list_for_document(doc.id)
+        if args.query:
+            # Keep the passages that mention the topic (in document order), so long documents aren't cut off
+            # before the part the user asked about.
+            terms = [t for t in args.query.lower().split() if len(t) > 2] or [args.query.lower()]
+            ranked = sorted(range(len(chunks)), key=lambda i: -sum(chunks[i].content.lower().count(t) for t in terms))
+            keep = {i for i in ranked if any(t in chunks[i].content.lower() for t in terms)}
+            if keep:
+                chunks = [c for i, c in enumerate(chunks) if i in keep]
         text, size = [], 0
-        for chunk in await ctx.uow.knowledge_chunks.list_for_document(doc.id):
+        for chunk in chunks:
             if size + len(chunk.content) > 12_000:
                 break
             text.append(chunk.content)
@@ -79,6 +101,8 @@ class ReadDocumentTool(Tool):
                 "found": True,
                 "title": doc.title,
                 "other_matches": [d.title for d in docs[1:]],
+                "focused_on": args.query,
+                "truncated": len(text) < len(chunks),
                 "text": "\n".join(text),
             },
         )
@@ -163,6 +187,7 @@ class CalculatorTool(Tool):
     name = "calculator"
     description = "Evaluate an arithmetic expression exactly (prices, totals, percentages)."
     input_model = CalculatorInput
+    allowed_roles = frozenset({ContactRole.CUSTOMER, ContactRole.OPERATOR, ContactRole.EMPLOYEE})
 
     async def execute(self, args: CalculatorInput, ctx: ToolContext) -> ToolResult:  # type: ignore[override]
         try:
@@ -187,6 +212,7 @@ class CurrentDateTimeTool(Tool):
     name = "current_datetime"
     description = "Get the current date, time and weekday in a timezone."
     input_model = DateTimeInput
+    allowed_roles = frozenset({ContactRole.CUSTOMER, ContactRole.OPERATOR, ContactRole.EMPLOYEE})
 
     async def execute(self, args: DateTimeInput, ctx: ToolContext) -> ToolResult:  # type: ignore[override]
         try:

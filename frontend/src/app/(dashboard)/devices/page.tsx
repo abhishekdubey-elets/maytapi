@@ -26,14 +26,16 @@ export default function DevicesPage() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [qrDeviceId, setQrDeviceId] = useState<string | null>(null);
+  const [mirror, setMirror] = useState(false);
 
   async function createDevice(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const d = await api.createDevice(name || 'My Phone');
+      const d = await api.createDevice(name || 'My Phone', mirror);
       setAddOpen(false);
       setName('');
+      setMirror(false);
       qc.invalidateQueries({ queryKey: ['devices'] });
       setQrDeviceId(d.id);
     } catch (err: any) {
@@ -96,6 +98,23 @@ export default function DevicesPage() {
                 <StatusBadge status={d.status} />
               </div>
               <p className="mt-4 text-xs text-muted-foreground">Last seen {relativeTime(d.last_seen_at)}</p>
+              <label
+                className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"
+                title="Also store messages typed on this phone (and the chat history WhatsApp sends when the device is linked), so Messages and the AI employee see your real WhatsApp. Off: only messages sent through OpenMaytapi are stored."
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={Boolean(d.meta?.sync_phone_messages)}
+                  onChange={(e) =>
+                    act(
+                      () => api.updateDevice(d.id, { sync_phone_messages: e.target.checked }),
+                      e.target.checked ? 'Syncing messages sent from the phone' : 'Phone message sync off',
+                    )
+                  }
+                />
+                <span>Mirror this WhatsApp (messages typed on the phone; history is imported only when linked with this on)</span>
+              </label>
               <div className="mt-4 flex flex-wrap gap-2">
                 {d.status !== 'connected' && (
                   <Button size="sm" variant="secondary" onClick={() => setQrDeviceId(d.id)}>
@@ -110,7 +129,20 @@ export default function DevicesPage() {
                     <LogOut className="h-4 w-4" /> Logout
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => act(() => api.deleteDevice(d.id), 'Deleted')}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Delete ${d.name}`}
+                  title="Delete device"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Delete "${d.name}"? This logs the WhatsApp session out; you'd have to scan the QR again.`,
+                      )
+                    )
+                      act(() => api.deleteDevice(d.id), 'Deleted');
+                  }}
+                >
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
@@ -125,6 +157,17 @@ export default function DevicesPage() {
             <Label htmlFor="name">Device name</Label>
             <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Support line" autoFocus />
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
+            <span>
+              Mirror this WhatsApp
+              <span className="block text-xs text-muted-foreground">
+                Import the recent chat history WhatsApp sends when you scan the QR, and keep messages you type on the
+                phone, so Messages and the AI employee can answer about your real WhatsApp. History is only sent at
+                link time, so choose this now. Messages are stored in this organization.
+              </span>
+            </span>
+          </label>
           <Button type="submit" className="w-full" loading={busy}>Create & show QR</Button>
         </form>
       </Dialog>

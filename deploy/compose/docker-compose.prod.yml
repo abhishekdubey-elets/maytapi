@@ -78,7 +78,7 @@ services:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }
     command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info",
-              "-Q", "default,webhooks,bulk,media,usage,email,agent", "--concurrency", "8"]
+              "-Q", "default,webhooks,bulk,media,usage,email,agent,employee", "--concurrency", "8"]
     deploy:
       resources:
         limits: { memory: 1G }

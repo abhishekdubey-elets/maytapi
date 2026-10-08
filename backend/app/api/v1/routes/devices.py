@@ -32,7 +32,7 @@ async def create_device(
     uow: UnitOfWork = Depends(get_uow),
 ) -> DevicePublic:
     device = await DeviceService(uow).create(
-        organization_id=ctx.org_id, name=body.name, actor_user_id=ctx.actor_user_id
+        organization_id=ctx.org_id, name=body.name, actor_user_id=ctx.actor_user_id, mirror_chats=body.mirror_chats
     )
     return DevicePublic.model_validate(device)
 
@@ -57,6 +57,16 @@ async def update_device(
     device = await uow.devices.get_for_org_or_404(device_id, ctx.org_id)
     if body.name is not None:
         device.name = body.name
+    if body.sync_phone_messages is not None:
+        device.meta = {**(device.meta or {}), "sync_phone_messages": body.sync_phone_messages}
+        uow.audit.record(
+            action="device.sync_phone_messages.updated",
+            organization_id=ctx.org_id,
+            actor_user_id=ctx.actor_user_id,
+            target_type="device",
+            target_id=str(device.id),
+            metadata={"enabled": body.sync_phone_messages},
+        )
     await uow.commit()
     return DevicePublic.model_validate(device)
 
@@ -68,7 +78,9 @@ async def delete_device(
     uow: UnitOfWork = Depends(get_uow),
 ) -> Message:
     device = await uow.devices.get_for_org_or_404(device_id, ctx.org_id)
-    await DeviceService(uow).delete(device)
+    await DeviceService(uow).delete(
+        device, actor_user_id=ctx.actor_user_id, via="api_key" if ctx.api_key_id else "dashboard"
+    )
     return Message(message="Device deleted")
 
 
@@ -89,7 +101,9 @@ async def reconnect(
     uow: UnitOfWork = Depends(get_uow),
 ) -> Message:
     device = await uow.devices.get_for_org_or_404(device_id, ctx.org_id)
-    await DeviceService(uow).reconnect(device)
+    await DeviceService(uow).reconnect(
+        device, actor_user_id=ctx.actor_user_id, via="api_key" if ctx.api_key_id else "dashboard"
+    )
     return Message(message="Reconnecting")
 
 
@@ -100,7 +114,9 @@ async def logout_device(
     uow: UnitOfWork = Depends(get_uow),
 ) -> Message:
     device = await uow.devices.get_for_org_or_404(device_id, ctx.org_id)
-    await DeviceService(uow).logout(device)
+    await DeviceService(uow).logout(
+        device, actor_user_id=ctx.actor_user_id, via="api_key" if ctx.api_key_id else "dashboard"
+    )
     return Message(message="Logged out")
 
 

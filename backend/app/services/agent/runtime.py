@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -19,8 +20,8 @@ from typing import Any
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.db.uow import UnitOfWork
-from app.domain.enums import AgentRunStatus
-from app.infra.llm.base import LLMMessage, LLMProvider, LLMResponse, ToolCallRequest
+from app.domain.enums import AgentRunStatus, ContactRole
+from app.infra.llm.base import LLMMessage, LLMProvider, LLMResponse, ToolCallRequest, ToolSpec
 from app.infra.llm.errors import LLMError
 from app.infra.llm.pricing import estimate_cost
 from app.infra.redis import get_redis
@@ -70,6 +71,7 @@ class AgentRuntime:
         self.config = config
         self.business = business
         self.executor = ToolExecutor(toolset)
+        self.daily_token_limit: int | None = None  # per-org override (AI employee settings)
 
     async def run(self, turn: AgentTurn) -> AgentResult:
         run = AgentRun(
@@ -86,6 +88,50 @@ class AgentRuntime:
         )
         self.uow.agent_runs.add(run)
         await self.uow.flush()
+        tool_ctx = ToolContext(
+            uow=self.uow,
+            org_id=turn.org_id,
+            role=turn.role,
+            config=self.config,
+            device_id=turn.device_id,
+            contact=turn.contact,
+            conversation_id=turn.conversation.id if turn.conversation else None,
+            run_id=run.id,
+        )
+
+        async def build_context(specs: list[ToolSpec]) -> tuple[list[LLMMessage], str, dict[str, Any]]:
+            built = await ContextBuilder(self.uow).build(turn, self.config, specs, self.business)
+            meta = {
+                "estimated_tokens": built.estimated_tokens,
+                "memories": built.memories,
+                "documents": built.documents,
+                "history": built.history_messages,
+            }
+            return list(built.messages), built.describe(), meta
+
+        return await self.execute(
+            run,
+            role=turn.role,
+            tool_ctx=tool_ctx,
+            build_context=build_context,
+            approval_text=lambda approval: approval_message(approval, turn.role),
+        )
+
+    async def execute(
+        self,
+        run: AgentRun,
+        *,
+        role: ContactRole,
+        tool_ctx: ToolContext,
+        build_context: Callable[[list[ToolSpec]], Awaitable[tuple[list[LLMMessage], str, dict[str, Any]]]],
+        approval_text: Callable[[AgentApproval], str],
+    ) -> AgentResult:
+        """The bounded reason -> act -> observe loop, shared by every agent built on this runtime.
+
+        ``run`` must already be added to the unit of work. ``build_context`` receives the tool specs available
+        to ``role`` and returns ``(messages, safe summary, step metadata)``.
+        """
+        org_id = run.organization_id
         started = time.perf_counter()
         step_index = 0
 
@@ -93,7 +139,7 @@ class AgentRuntime:
             nonlocal step_index
             self.uow.agent_steps.add(
                 AgentStep(
-                    organization_id=turn.org_id,
+                    organization_id=org_id,
                     run_id=run.id,
                     step_index=step_index,
                     step_type=step_type,
@@ -124,7 +170,7 @@ class AgentRuntime:
             logger.info(
                 "agent_run_finished",
                 run_id=str(run.id),
-                org_id=str(turn.org_id),
+                org_id=str(org_id),
                 status=status.value,
                 steps=step_index,
                 tool_calls=run.tool_calls_count,
@@ -138,35 +184,17 @@ class AgentRuntime:
             )
 
         limit = (
-            self.config.daily_token_limit
-            if self.config and self.config.daily_token_limit
-            else settings.agent_org_daily_token_limit
+            self.daily_token_limit
+            or (self.config.daily_token_limit if self.config and self.config.daily_token_limit else None)
+            or settings.agent_org_daily_token_limit
         )
-        if await org_tokens_today(turn.org_id) >= limit:
+        if await org_tokens_today(org_id) >= limit:
             await step("guard", "Daily token budget exhausted")
             return finish(AgentRunStatus.LIMIT_REACHED, FALLBACK_BUDGET, error="daily_token_limit")
 
-        specs = self.toolset.specs_for(turn.role)
-        built = await ContextBuilder(self.uow).build(turn, self.config, specs, self.business)
-        await step(
-            "context",
-            built.describe(),
-            estimated_tokens=built.estimated_tokens,
-            memories=built.memories,
-            documents=built.documents,
-            history=built.history_messages,
-        )
-        messages = list(built.messages)
-        tool_ctx = ToolContext(
-            uow=self.uow,
-            org_id=turn.org_id,
-            role=turn.role,
-            config=self.config,
-            device_id=turn.device_id,
-            contact=turn.contact,
-            conversation_id=turn.conversation.id if turn.conversation else None,
-            run_id=run.id,
-        )
+        specs = self.toolset.specs_for(role)
+        messages, context_summary, context_meta = await build_context(specs)
+        await step("context", context_summary, **context_meta)
         deadline = time.monotonic() + settings.agent_max_execution_seconds
         seen: dict[str, str] = {}
         per_tool: dict[str, int] = {}
@@ -199,8 +227,20 @@ class AgentRuntime:
                 provider=resp.provider,
                 tools=[c.name for c in resp.tool_calls],
             )
+            if not resp.tool_calls and not resp.text.strip() and remaining() > 1:
+                # Empty answer (typically a reasoning model that used its whole output budget): retry once with
+                # a bigger budget rather than replying with a canned non-answer.
+                await step("guard", f"Empty model answer (stop: {resp.stop_reason}); retrying once")
+                try:
+                    resp = await asyncio.wait_for(
+                        self.llm.generate_with_tools(messages, specs, max_tokens=settings.llm_max_output_tokens * 4),
+                        timeout=remaining(),
+                    )
+                    await self._account(run, resp)
+                except (TimeoutError, LLMError) as exc:
+                    logger.warning("agent_llm_retry_failed", run_id=str(run.id), error=str(exc)[:300])
             if not resp.tool_calls:
-                text = resp.text.strip() or "Sorry, could you rephrase that?"
+                text = resp.text.strip() or "Sorry - I couldn't finish that answer. Please send it again."
                 return finish(
                     AgentRunStatus.COMPLETED, text, tools=tools_used, handoff=bool(tool_ctx.extras.get("handoff"))
                 )
@@ -213,7 +253,7 @@ class AgentRuntime:
                 if approval is not None:
                     return finish(
                         AgentRunStatus.AWAITING_APPROVAL,
-                        approval_message(approval, turn.role),
+                        approval_text(approval),
                         approval=approval,
                         tools=tools_used,
                     )

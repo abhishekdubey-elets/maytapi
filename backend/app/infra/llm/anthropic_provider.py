@@ -72,7 +72,9 @@ class AnthropicProvider(LLMProvider):
         ) as exc:
             raise LLMError(f"Anthropic transient error: {type(exc).__name__}", retryable=True) from exc
         except anthropic.APIError as exc:
-            raise LLMError(f"Anthropic error: {type(exc).__name__}") from exc
+            # Provider reason (e.g. "credit balance is too low") goes to internal logs only; users get a fallback.
+            reason = str(getattr(exc, "message", "") or exc)[:300]
+            raise LLMError(f"Anthropic error: {type(exc).__name__}: {reason}") from exc
 
         text_parts: list[str] = []
         calls: list[ToolCallRequest] = []

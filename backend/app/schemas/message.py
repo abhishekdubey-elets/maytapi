@@ -121,6 +121,7 @@ class MessageAccepted(BaseModel):
 
 class MediaPublic(ORMModel):
     id: uuid.UUID
+    message_id: uuid.UUID | None = None
     mime_type: str
     size_bytes: int
     filename: str | None = None
@@ -128,6 +129,7 @@ class MediaPublic(ORMModel):
     height: int | None = None
     duration_ms: int | None = None
     status: str
+    created_at: datetime | None = None
 
 
 class MessagePublic(ORMModel):

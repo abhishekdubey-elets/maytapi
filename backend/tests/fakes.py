@@ -17,6 +17,7 @@ class FakeBridge:
         self.read: list[tuple[str, str, list[str]]] = []
         self.qr = "2@FAKEQRPAYLOAD"
         self.connected = False
+        self.groups: list[dict] = []
 
     async def create_session(self, device_id: uuid.UUID, org_id: uuid.UUID) -> dict:
         self.created.append(str(device_id))
@@ -49,7 +50,7 @@ class FakeBridge:
         return {"ok": True}
 
     async def list_groups(self, device_id: uuid.UUID) -> list[dict]:
-        return []
+        return list(self.groups)
 
     async def create_group(
         self,

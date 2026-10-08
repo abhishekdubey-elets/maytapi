@@ -15,9 +15,10 @@ import { config } from './config.js';
 import { logger } from './logger.js';
 import { useEncryptedAuthState } from './encryptedAuthState.js';
 import { emitEvent, sendHeartbeat, storeMedia } from './eventBus.js';
-import { normalizeInbound, buildOutboundContent } from './mapper.js';
+import { normalizeInbound, buildOutboundContent, isStatusBroadcast } from './mapper.js';
 
-const silentLogger = pino({ level: 'silent' });
+// Baileys' internal logs (BRIDGE_BAILEYS_LOG_LEVEL=info|warn to debug sync/pairing). Silent by default.
+const silentLogger = pino({ level: process.env.BRIDGE_BAILEYS_LOG_LEVEL || 'silent' });
 const RECEIPT_STATUS = { 1: 'sent', 2: 'delivered', 3: 'read', 4: 'read' };
 
 /** @type {Map<string, object>} deviceId -> session */
@@ -61,6 +62,10 @@ export async function startSession(deviceId, orgId) {
     browser: Browsers.appropriate('Chrome'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
+    // Process the RECENT history + contact sync WhatsApp sends to a linked device. Baileys disables it whenever this
+    // is left unset and syncFullHistory is false - and app-state sync (saved contact names) only runs after it.
+    // The control plane keeps the data only for devices that mirror their WhatsApp.
+    shouldSyncHistoryMessage: () => true,
     generateHighQualityLinkPreview: false,
   });
 
@@ -72,6 +77,9 @@ export async function startSession(deviceId, orgId) {
   sock.ev.on('connection.update', (u) => handleConnection(deviceId, u).catch((e) => logger.error({ e: e.message }, 'conn handler')));
   sock.ev.on('messages.upsert', (u) => handleUpsert(deviceId, u).catch((e) => logger.error({ e: e.message }, 'upsert handler')));
   sock.ev.on('messages.update', (u) => handleReceipts(deviceId, u).catch((e) => logger.error({ e: e.message }, 'receipt handler')));
+  sock.ev.on('messaging-history.set', (h) => handleHistory(deviceId, h).catch((e) => logger.error({ e: e.message }, 'history handler')));
+  sock.ev.on('contacts.upsert', (c) => forwardContacts(deviceId, c).catch((e) => logger.error({ e: e.message }, 'contacts handler')));
+  sock.ev.on('contacts.update', (c) => forwardContacts(deviceId, c).catch((e) => logger.error({ e: e.message }, 'contacts handler')));
 
   return getStatus(deviceId);
 }
@@ -127,8 +135,19 @@ async function handleUpsert(deviceId, { messages, type }) {
   if (!session) return;
 
   for (const msg of messages) {
-    if (msg.key?.fromMe || !msg.message) continue;
-    const { data, mediaNode } = normalizeInbound(msg);
+    if (!msg.message || isStatusBroadcast(msg.key?.remoteJid)) continue;
+    const normalized = normalizeInbound(msg);
+    if (!normalized) continue;
+    const { data, mediaNode } = normalized;
+
+    if (msg.key?.fromMe) {
+      // Sent by the account owner from their phone (or another linked device). The control plane decides,
+      // per device, whether to keep it. Media isn't downloaded for these - type and caption are enough.
+      if (!data.chat_jid) continue;
+      delete data.media_meta;
+      await emitEvent({ type: 'message.sent_from_phone', device_id: deviceId, org_id: session.orgId, data });
+      continue;
+    }
 
     if (mediaNode) {
       try {
@@ -154,6 +173,66 @@ async function handleUpsert(deviceId, { messages, type }) {
       }
     }
     await emitEvent({ type: 'message.received', device_id: deviceId, org_id: session.orgId, data });
+  }
+}
+
+// WhatsApp pushes a copy of recent chat history right after a device is linked. Forward it (text/captions and
+// message types only - no media downloads) in batches; the control plane keeps it only for devices that opted in
+// to mirroring, and never runs agents or webhooks on it.
+const HISTORY_BATCH = 200;
+
+// Contact names as the phone knows them: `name` = saved in the address book ("Brother"), `notify` = the person's
+// own profile name. WhatsApp sends these to a linked device (app-state sync / history); the control plane keeps
+// them only for devices that mirror their WhatsApp.
+function toContactRow(c) {
+  const ids = [c.id, c.jid, c.lid, c.phoneNumber].filter((x) => typeof x === 'string');
+  const phoneJid = ids.find((x) => x.endsWith('@s.whatsapp.net'));
+  const lid = ids.find((x) => x.endsWith('@lid'));
+  const jid = phoneJid || lid;
+  if (!jid || isStatusBroadcast(jid) || jid.endsWith('@g.us')) return null;
+  return {
+    jid,
+    lid: lid || null,
+    phone: phoneJid ? phoneJid.split('@')[0].split(':')[0] : null,
+    saved_name: c.name || null,
+    push_name: c.notify || c.verifiedName || null,
+  };
+}
+
+async function forwardContacts(deviceId, contacts) {
+  const session = sessions.get(deviceId);
+  if (!session) return;
+  const rows = (contacts || []).map(toContactRow).filter((r) => r && (r.saved_name || r.push_name || r.phone));
+  for (let i = 0; i < rows.length; i += 500) {
+    await emitEvent({ type: 'contacts.sync', device_id: deviceId, org_id: session.orgId, data: { contacts: rows.slice(i, i + 500) } });
+  }
+}
+
+async function handleHistory(deviceId, { chats, contacts, messages, isLatest, progress }) {
+  const session = sessions.get(deviceId);
+  if (!session) return;
+  if (contacts?.length) await forwardContacts(deviceId, contacts);
+  const names = new Map((chats || []).filter((c) => c.id && c.name).map((c) => [c.id, c.name]));
+  const rows = [];
+  for (const msg of messages || []) {
+    if (!msg.message || isStatusBroadcast(msg.key?.remoteJid)) continue;
+    const normalized = normalizeInbound(msg);
+    if (!normalized?.data?.chat_jid) continue;
+    const { data } = normalized;
+    delete data.media_meta;
+    data.from_me = Boolean(msg.key?.fromMe);
+    const chatName = names.get(data.chat_jid);
+    if (chatName) data.chat_name = chatName;
+    rows.push(data);
+  }
+  logger.info({ deviceId, messages: rows.length, chats: names.size, progress, isLatest }, 'history sync received');
+  for (let i = 0; i < rows.length; i += HISTORY_BATCH) {
+    await emitEvent({
+      type: 'history.sync',
+      device_id: deviceId,
+      org_id: session.orgId,
+      data: { messages: rows.slice(i, i + HISTORY_BATCH) },
+    });
   }
 }
 

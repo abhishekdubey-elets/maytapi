@@ -149,6 +149,13 @@ class AgentRun(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     reply_message_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("message.id", ondelete="SET NULL"), nullable=True
     )
+    # AI employee: the OpenMaytapi user the agent acted for (NULL for the customer-facing agent).
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    employee_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("employee_conversation.id", ondelete="SET NULL"), nullable=True
+    )
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="whatsapp")
     # The final reply text, persisted before delivery so a retried job re-sends it instead of re-running the LLM.
     reply_text: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -201,6 +208,10 @@ class AgentToolCall(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     contact_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("agent_contact.id", ondelete="SET NULL"), nullable=True
     )
+    # AI employee: the OpenMaytapi user the agent acted for (NULL for the customer-facing agent).
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     tool_name: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
     risk_level: Mapped[ToolRisk] = mapped_column(String(24), nullable=False)
     arguments: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
@@ -230,6 +241,13 @@ class AgentApproval(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     tool_call_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("agent_tool_call.id", ondelete="SET NULL"), nullable=True
+    )
+    # AI employee: the OpenMaytapi user the agent acted for (NULL for the customer-facing agent).
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("user.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    employee_conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("employee_conversation.id", ondelete="SET NULL"), nullable=True
     )
     requester_role: Mapped[ContactRole] = mapped_column(String(20), nullable=False, default=ContactRole.CUSTOMER)
     tool_name: Mapped[str] = mapped_column(String(80), nullable=False)

@@ -95,19 +95,6 @@ async def list_deliveries(
 async def replay_delivery(
     delivery_id: uuid.UUID, ctx: OrgContext = Depends(_WRITE), uow: UnitOfWork = Depends(get_uow)
 ) -> Ack:
-    from datetime import UTC, datetime
-
-    from app.domain.enums import WebhookDeliveryStatus
-
     delivery = await uow.webhook_deliveries.get_for_org_or_404(delivery_id, ctx.org_id)
-    delivery.status = WebhookDeliveryStatus.PENDING
-    delivery.attempt = 0
-    delivery.next_retry_at = datetime.now(UTC)
-    await uow.commit()
-    try:
-        from app.workers.tasks.webhooks import deliver_webhook
-
-        deliver_webhook.delay(str(delivery.id))
-    except Exception:  # noqa: S110
-        pass
+    await WebhookService(uow).replay_delivery(delivery)
     return Ack(message="Delivery re-queued")

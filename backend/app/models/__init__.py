@@ -23,7 +23,15 @@ from app.models.api_key import ApiKey
 from app.models.audit import AuditLog
 from app.models.billing import Invoice, Plan, Subscription
 from app.models.bulk import BulkJob, BulkJobItem
-from app.models.device import Device, Session
+from app.models.device import Device, DeviceContact, Session
+from app.models.employee import (
+    EmployeeConversation,
+    EmployeeIdentity,
+    EmployeeInboundEvent,
+    EmployeeLinkCode,
+    EmployeeMessage,
+    EmployeeSettings,
+)
 from app.models.message import Media, Message
 from app.models.notification import Notification
 from app.models.organization import (
@@ -54,6 +62,13 @@ __all__ = [
     "BulkJob",
     "BulkJobItem",
     "Device",
+    "DeviceContact",
+    "EmployeeConversation",
+    "EmployeeIdentity",
+    "EmployeeInboundEvent",
+    "EmployeeLinkCode",
+    "EmployeeMessage",
+    "EmployeeSettings",
     "Event",
     "Invitation",
     "Invoice",

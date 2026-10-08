@@ -99,7 +99,9 @@ export default function MediaPage() {
 
 function MediaCard({ m }: { m: MediaItem }) {
   const Icon = iconFor(m.mime_type);
-  const name = m.filename ?? m.storage_key.split('/').pop() ?? 'file';
+  // Photos/stickers received on WhatsApp usually have no file name.
+  const [kind, ext] = (m.mime_type || 'file').split('/');
+  const name = m.filename || `${kind}-${m.id.slice(0, 8)}${ext ? `.${ext.split(';')[0]}` : ''}`;
 
   async function download() {
     try {

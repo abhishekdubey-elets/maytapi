@@ -26,10 +26,17 @@ class DeviceService:
         self.uow = uow
         self.bridge = bridge or get_bridge_client()
 
-    async def create(self, *, organization_id: uuid.UUID, name: str, actor_user_id: uuid.UUID | None) -> Device:
+    async def create(
+        self, *, organization_id: uuid.UUID, name: str, actor_user_id: uuid.UUID | None, mirror_chats: bool = False
+    ) -> Device:
         await self._enforce_device_quota(organization_id)
 
-        device = Device(organization_id=organization_id, name=name, status=DeviceStatus.INITIALIZING)
+        device = Device(
+            organization_id=organization_id,
+            name=name,
+            status=DeviceStatus.INITIALIZING,
+            meta={"sync_phone_messages": True} if mirror_chats else {},
+        )
         self.uow.devices.add(device)
         await self.uow.flush()
         self.uow.sessions.add(Session(device_id=device.id, state=SessionState.PENDING))
@@ -97,18 +104,22 @@ class DeviceService:
             message=None if status.qr else "Starting session — the QR will appear shortly.",
         )
 
-    async def reconnect(self, device: Device) -> None:
+    async def reconnect(
+        self, device: Device, *, actor_user_id: uuid.UUID | None = None, via: str | None = None
+    ) -> None:
         await self.bridge.reconnect(device.id)
         device.status = DeviceStatus.INITIALIZING
         self.uow.audit.record(
             action="device.reconnect",
             organization_id=device.organization_id,
+            actor_user_id=actor_user_id,
             target_type="device",
             target_id=str(device.id),
+            metadata={"via": via} if via else None,
         )
         await self.uow.commit()
 
-    async def logout(self, device: Device) -> None:
+    async def logout(self, device: Device, *, actor_user_id: uuid.UUID | None = None, via: str | None = None) -> None:
         try:
             await self.bridge.logout(device.id)
         except Exception as exc:
@@ -119,12 +130,14 @@ class DeviceService:
         self.uow.audit.record(
             action="device.logout",
             organization_id=device.organization_id,
+            actor_user_id=actor_user_id,
             target_type="device",
             target_id=str(device.id),
+            metadata={"via": via} if via else None,
         )
         await self.uow.commit()
 
-    async def delete(self, device: Device) -> None:
+    async def delete(self, device: Device, *, actor_user_id: uuid.UUID | None = None, via: str | None = None) -> None:
         from datetime import UTC, datetime
 
         try:
@@ -136,8 +149,10 @@ class DeviceService:
         self.uow.audit.record(
             action="device.delete",
             organization_id=device.organization_id,
+            actor_user_id=actor_user_id,
             target_type="device",
             target_id=str(device.id),
+            metadata={"via": via} if via else None,
         )
         await self.uow.commit()
 

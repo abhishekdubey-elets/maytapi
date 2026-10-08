@@ -31,6 +31,13 @@ class ToolContext:
     contact: AgentContact | None = None
     conversation_id: uuid.UUID | None = None
     run_id: uuid.UUID | None = None
+    # AI employee mode: the user the agent acts for and *their* permission codes. ``permissions is None`` means
+    # the customer-facing agent (role-based only); otherwise every tool's required_permissions must be held.
+    permissions: frozenset[str] | None = None
+    actor_user_id: uuid.UUID | None = None
+    employee_conversation_id: uuid.UUID | None = None
+    # When True every write (not just high-risk) needs approval - the org's "strict" approval policy.
+    approve_all_writes: bool = False
     extras: dict[str, Any] = field(default_factory=dict)
 
 
@@ -55,6 +62,9 @@ class Tool(ABC):
     input_model: ClassVar[type[BaseModel]]
     risk_level: ClassVar[ToolRisk] = ToolRisk.READ_ONLY
     allowed_roles: ClassVar[frozenset[ContactRole]] = frozenset({ContactRole.CUSTOMER, ContactRole.OPERATOR})
+    # RBAC permission codes (domain/permissions.py) required in AI employee mode - the same codes the equivalent
+    # REST route requires, so the agent can never do more than the user could in the dashboard.
+    required_permissions: ClassVar[frozenset[str]] = frozenset()
     timeout_seconds: ClassVar[float | None] = None  # None -> settings.agent_tool_timeout_seconds
     default_enabled: ClassVar[bool] = True
 
@@ -72,6 +82,11 @@ class Tool(ABC):
 
     @abstractmethod
     async def execute(self, args: BaseModel, ctx: ToolContext) -> ToolResult: ...
+
+    async def resolve(self, args: BaseModel, ctx: ToolContext) -> BaseModel:
+        """Deterministically pin model-supplied references (e.g. a contact name -> its phone number) BEFORE the
+        approval is created, so what the human approves is exactly what runs. Raise AppError to refuse."""
+        return args
 
     async def preview(self, args: BaseModel, ctx: ToolContext) -> ApprovalPreview:
         """Dry run for HIGH_RISK_WRITE tools. Must not modify anything."""

@@ -215,6 +215,19 @@ class AgentApprovalRepository(OrgScopedRepository[AgentApproval]):
         )
         return list(await self._all(stmt))
 
+    async def pending_for_actor(self, org_id: uuid.UUID, user_id: uuid.UUID) -> list[AgentApproval]:
+        """Pending AI-employee approvals requested by (and decidable by) one platform user."""
+        stmt = (
+            select(AgentApproval)
+            .where(
+                AgentApproval.organization_id == org_id,
+                AgentApproval.actor_user_id == user_id,
+                AgentApproval.status == ApprovalStatus.PENDING,
+            )
+            .order_by(AgentApproval.created_at.desc())
+        )
+        return list(await self._all(stmt))
+
     async def expire_stale(self, now: datetime, org_id: uuid.UUID | None = None) -> int:
         stmt = (
             update(AgentApproval)
@@ -281,17 +294,44 @@ class KnowledgeDocumentRepository(OrgScopedRepository[KnowledgeDocument]):
         return await keyset_paginate(self.session, stmt, KnowledgeDocument, limit=limit, cursor=cursor)
 
     async def find_by_title(self, org_id: uuid.UUID, text: str, limit: int = 5) -> list[KnowledgeDocument]:
+        """Forgiving title lookup: case, file extensions, punctuation and extra words don't matter; the file name
+        counts too. Best match first."""
         stmt = (
             select(KnowledgeDocument)
-            .where(
-                self._org_filter(org_id),
-                KnowledgeDocument.status == "ready",
-                KnowledgeDocument.title.ilike(f"%{text}%"),
-            )
+            .where(self._org_filter(org_id), KnowledgeDocument.status == "ready")
+            .order_by(KnowledgeDocument.created_at.desc())
+            .limit(500)
+        )
+        wanted = _norm_title(text)
+        wanted_tokens = set(wanted.split())
+        scored: list[tuple[float, KnowledgeDocument]] = []
+        for doc in await self._all(stmt):
+            best = 0.0
+            for candidate in (doc.title, doc.filename or ""):
+                have = _norm_title(candidate)
+                if not have or not wanted:
+                    continue
+                if wanted == have:
+                    score = 3.0
+                elif wanted in have or have in wanted:
+                    score = 2.0
+                else:
+                    tokens = set(have.split())
+                    score = len(wanted_tokens & tokens) / max(len(wanted_tokens), 1)
+                best = max(best, score)
+            if best >= 0.5:
+                scored.append((best, doc))
+        scored.sort(key=lambda pair: -pair[0])
+        return [doc for _, doc in scored[:limit]]
+
+    async def list_titles(self, org_id: uuid.UUID, limit: int = 30) -> list[str]:
+        stmt = (
+            select(KnowledgeDocument.title)
+            .where(self._org_filter(org_id), KnowledgeDocument.status == "ready")
             .order_by(KnowledgeDocument.created_at.desc())
             .limit(limit)
         )
-        return list(await self._all(stmt))
+        return list((await self.session.execute(stmt)).scalars())
 
 
 class KnowledgeChunkRepository(OrgScopedRepository[KnowledgeChunk]):
@@ -335,3 +375,10 @@ class AgentHttpToolRepository(OrgScopedRepository[AgentHttpTool]):
         return await self._one(
             select(AgentHttpTool).where(AgentHttpTool.organization_id == org_id, AgentHttpTool.name == name)
         )
+
+
+def _norm_title(value: str) -> str:
+    import re
+
+    value = re.sub(r"\.(pdf|docx?|txt|md|markdown)$", "", value.strip(), flags=re.IGNORECASE)
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", value.lower()).split())

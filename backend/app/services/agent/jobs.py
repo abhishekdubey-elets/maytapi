@@ -23,13 +23,17 @@ def set_dispatcher(dispatcher: Dispatcher | None) -> None:
 
 
 def enqueue(job: str, **kwargs: Any) -> None:
-    """Fire-and-forget. A broker outage is logged; the periodic sweeper picks up unanswered messages."""
+    """Fire-and-forget. A broker outage is logged; the periodic sweeper picks up unanswered messages.
+
+    ``job`` is a short name in the ``agent`` namespace (``handle_inbound``) or a full task name
+    (``employee.handle_inbound``).
+    """
     if _dispatcher is not None:
         _dispatcher(job, kwargs)
         return
     try:
         from app.workers.celery_app import celery
 
-        celery.send_task(f"agent.{job}", kwargs=kwargs)
+        celery.send_task(job if "." in job else f"agent.{job}", kwargs=kwargs)
     except Exception as exc:
         logger.warning("agent_enqueue_failed", job=job, error=str(exc))

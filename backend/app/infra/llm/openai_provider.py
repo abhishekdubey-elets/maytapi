@@ -7,6 +7,7 @@ from typing import Any
 import openai
 from openai import AsyncOpenAI
 
+from app.core.config import settings
 from app.infra.embeddings.base import EmbeddingProvider
 from app.infra.llm.base import LLMMessage, LLMProvider, LLMResponse, ToolCallRequest, ToolSpec, Usage
 from app.infra.llm.errors import LLMError
@@ -49,6 +50,9 @@ class OpenAIProvider(LLMProvider):
             "messages": [self._to_wire(m) for m in messages],
             "max_completion_tokens": max_tokens or self._max_tokens,
         }
+        if _is_reasoning_model(self.model):
+            kwargs["max_completion_tokens"] += settings.llm_reasoning_extra_tokens
+            kwargs["reasoning_effort"] = settings.llm_reasoning_effort
         if tools:
             kwargs["tools"] = [
                 {
@@ -69,7 +73,9 @@ class OpenAIProvider(LLMProvider):
         ) as exc:
             raise LLMError(f"OpenAI transient error: {type(exc).__name__}", retryable=True) from exc
         except openai.APIError as exc:
-            raise LLMError(f"OpenAI error: {type(exc).__name__}") from exc
+            # Provider reason (e.g. "credit balance is too low") goes to internal logs only; users get a fallback.
+            reason = str(getattr(exc, "message", "") or exc)[:300]
+            raise LLMError(f"OpenAI error: {type(exc).__name__}: {reason}") from exc
 
         choice = resp.choices[0]
         calls: list[ToolCallRequest] = []
@@ -123,3 +129,8 @@ class OpenAIProvider(LLMProvider):
             ]
             return {"role": "user", "content": parts}
         return {"role": m.role, "content": m.content}
+
+
+def _is_reasoning_model(model: str) -> bool:
+    name = model.lower().split("/")[-1]
+    return name.startswith(("gpt-5", "o1", "o3", "o4"))

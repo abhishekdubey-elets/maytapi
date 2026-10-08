@@ -183,12 +183,14 @@ class AgentRunStatus(StrEnum):
 class AgentRunSource(StrEnum):
     WHATSAPP = "whatsapp"
     PLAYGROUND = "playground"
+    EMPLOYEE = "employee"
 
 
 class ToolRisk(StrEnum):
     READ_ONLY = "read_only"
     LOW_RISK_WRITE = "low_risk_write"
     HIGH_RISK_WRITE = "high_risk_write"
+    CRITICAL = "critical"  # destructive / irreversible: always approval, shorter expiry
 
 
 class ToolCallStatus(StrEnum):
@@ -215,6 +217,7 @@ class ContactRole(StrEnum):
 
     CUSTOMER = "customer"  # the org's end customer (default)
     OPERATOR = "operator"  # org staff number listed in the agent config (can approve / use operator tools)
+    EMPLOYEE = "employee"  # a linked OpenMaytapi user talking to the AI employee (acts with their RBAC permissions)
 
 
 class AgentConversationStatus(StrEnum):
@@ -226,3 +229,16 @@ class KnowledgeDocumentStatus(StrEnum):
     PROCESSING = "processing"
     READY = "ready"
     FAILED = "failed"
+
+
+class EmployeeEventStatus(StrEnum):
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    PROCESSED = "processed"
+    IGNORED = "ignored"
+    FAILED = "failed"
+
+
+class EmployeeIdentityStatus(StrEnum):
+    ACTIVE = "active"
+    REVOKED = "revoked"

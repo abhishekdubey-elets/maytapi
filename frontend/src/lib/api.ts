@@ -32,6 +32,17 @@ import type {
   WebhookEndpointCreated,
 } from './types';
 import type {
+  EmployeeDecision,
+  EmployeeIdentity,
+  EmployeeInvite,
+  EmployeeMessage,
+  EmployeePlaygroundReply,
+  EmployeeSettings,
+  EmployeeStatus,
+  EmployeeTool,
+  LinkCode,
+} from './employee-types';
+import type {
   Ack,
   AgentApproval,
   AgentConfig,
@@ -190,9 +201,12 @@ export const api = {
 
   // --- devices ---
   devices: () => request<Device[]>('GET', '/devices'),
-  createDevice: (name: string) => request<Device>('POST', '/devices', { body: { name } }),
+  createDevice: (name: string, mirrorChats = false) =>
+    request<Device>('POST', '/devices', { body: { name, mirror_chats: mirrorChats } }),
   device: (id: string) => request<Device>('GET', `/devices/${id}`),
   deleteDevice: (id: string) => request('DELETE', `/devices/${id}`),
+  updateDevice: (id: string, body: { name?: string; sync_phone_messages?: boolean }) =>
+    request<Device>('PATCH', `/devices/${id}`, { body }),
   deviceQr: (id: string) => request<QrResponse>('GET', `/devices/${id}/qr`),
   reconnectDevice: (id: string) => request('POST', `/devices/${id}/reconnect`),
   logoutDevice: (id: string) => request('POST', `/devices/${id}/logout`),
@@ -330,6 +344,23 @@ export const api = {
   checkout: (plan_code: string) => request<{ checkout_url: string }>('POST', '/billing/checkout', { body: { plan_code } }),
 
   // --- AI agent ---
+  employee: {
+    status: () => request<EmployeeStatus>('GET', '/employee/settings'),
+    saveSettings: (body: EmployeeSettings) => request<EmployeeSettings>('PUT', '/employee/settings', { body }),
+    createLinkCode: (body?: { phone?: string; user_id?: string }) =>
+      request<LinkCode>('POST', '/employee/link-codes', { body: body ?? {} }),
+    invites: () => request<EmployeeInvite[]>('GET', '/employee/invites'),
+    revokeInvite: (id: string) => request<Ack>('DELETE', `/employee/invites/${id}`),
+    orgIdentities: () => request<EmployeeIdentity[]>('GET', '/employee/identities'),
+    myIdentities: () => request<EmployeeIdentity[]>('GET', '/employee/identities/me'),
+    unlink: (id: string) => request<Ack>('DELETE', `/employee/identities/${id}`),
+    tools: () => request<EmployeeTool[]>('GET', '/employee/tools'),
+    playgroundHistory: () => request<EmployeeMessage[]>('GET', '/employee/playground'),
+    playground: (message: string) => request<EmployeePlaygroundReply>('POST', '/employee/playground', { body: { message } }),
+    playgroundReset: () => request<Ack>('POST', '/employee/playground/reset'),
+    decide: (id: string, decision: 'approve' | 'reject') =>
+      request<EmployeeDecision>('POST', `/employee/approvals/${id}/decide`, { body: { decision } }),
+  },
   agent: {
     config: () => request<AgentConfigBundle>('GET', '/agent/config'),
     saveConfig: (body: AgentConfigIn, deviceId?: string | null) =>

@@ -128,6 +128,14 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
     llm_max_output_tokens: int = 1024
+    # Reasoning models (gpt-5*, o-series) spend hidden reasoning tokens from the same output budget; without
+    # headroom the visible answer comes back empty. Extra budget + effort apply only to those models.
+    llm_reasoning_effort: Literal["minimal", "low", "medium", "high"] = "low"
+    llm_reasoning_extra_tokens: int = 6000
+    # Default timezone for "today"/"yesterday" in AI employee answers (IANA name, e.g. Asia/Kolkata).
+    employee_default_timezone: str = "Asia/Kolkata"
+    # Number-bound invites (Add number) stay valid longer than self-link codes.
+    employee_invite_ttl_hours: int = 24
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 3
     # JSON {"model": {"input": usd_per_1M, "output": usd_per_1M}} merged over built-in estimates.
@@ -168,6 +176,22 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     # Org-defined HTTP tools may never target private/loopback networks unless explicitly allowed (dev only).
     agent_http_tools_allow_private_networks: bool = False
+
+    # --- AI employee: Meta WhatsApp Cloud API channel (the org staff's interface to the platform) ---
+    # One official WhatsApp Business number for the whole deployment; staff link their own WhatsApp to their
+    # OpenMaytapi account and the agent acts with that user's permissions.
+    whatsapp_cloud_access_token: str = ""
+    whatsapp_cloud_phone_number_id: str = ""
+    whatsapp_cloud_verify_token: str = ""
+    whatsapp_cloud_app_secret: str = ""
+    whatsapp_cloud_api_version: str = "v25.0"
+    whatsapp_cloud_api_base_url: str = "https://graph.facebook.com"
+    # Display number in E.164 digits, used to build the wa.me deep link shown when linking an account.
+    whatsapp_cloud_display_number: str = ""
+    employee_link_code_ttl_minutes: int = 10
+    employee_link_attempts_per_hour: int = 5
+    employee_unlinked_reply_cooldown_minutes: int = 10
+    employee_rate_limit_per_min: int = 20
 
     # ------------------------------------------------------------------ validators
     @field_validator("cors_origins", "trusted_hosts", mode="before")

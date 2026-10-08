@@ -78,6 +78,10 @@ async def agent_should_handle(uow: UnitOfWork, device: Device, message: Message)
     """Cheap pre-check done inside event ingest before enqueuing (1-2 indexed queries)."""
     if message.direction != MessageDirection.INBOUND or not message.chat_jid or _is_ignorable_chat(message.chat_jid):
         return False
+    from app.channels.bridge_device import is_employee_device
+
+    if await is_employee_device(uow, device):
+        return False  # this device is the AI employee's number - staff chats never reach the customer agent
     config = await uow.agent_configs.resolve(device.organization_id, device.id)
     return bool(config and config.enabled)
 

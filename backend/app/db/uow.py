@@ -30,7 +30,15 @@ from app.repositories.api_keys import ApiKeyRepository
 from app.repositories.audit import AuditRepository
 from app.repositories.billing import InvoiceRepository, PlanRepository, SubscriptionRepository
 from app.repositories.bulk import BulkJobItemRepository, BulkJobRepository
-from app.repositories.devices import DeviceRepository, SessionRepository
+from app.repositories.devices import DeviceContactRepository, DeviceRepository, SessionRepository
+from app.repositories.employee import (
+    EmployeeConversationRepository,
+    EmployeeIdentityRepository,
+    EmployeeInboundEventRepository,
+    EmployeeLinkCodeRepository,
+    EmployeeMessageRepository,
+    EmployeeSettingsRepository,
+)
 from app.repositories.messages import MediaRepository, MessageRepository
 from app.repositories.notifications import NotificationRepository
 from app.repositories.organizations import (
@@ -150,6 +158,10 @@ class UnitOfWork:
         return self._repo("devices", DeviceRepository)
 
     @property
+    def device_contacts(self) -> DeviceContactRepository:
+        return self._repo("device_contacts", DeviceContactRepository)
+
+    @property
     def sessions(self) -> SessionRepository:
         return self._repo("sessions", SessionRepository)
 
@@ -229,3 +241,28 @@ class UnitOfWork:
     @property
     def agent_http_tools(self) -> AgentHttpToolRepository:
         return self._repo("agent_http_tools", AgentHttpToolRepository)
+
+    # --- AI employee ----------------------------------------------------------
+    @property
+    def employee_settings(self) -> EmployeeSettingsRepository:
+        return self._repo("employee_settings", EmployeeSettingsRepository)
+
+    @property
+    def employee_identities(self) -> EmployeeIdentityRepository:
+        return self._repo("employee_identities", EmployeeIdentityRepository)
+
+    @property
+    def employee_link_codes(self) -> EmployeeLinkCodeRepository:
+        return self._repo("employee_link_codes", EmployeeLinkCodeRepository)
+
+    @property
+    def employee_events(self) -> EmployeeInboundEventRepository:
+        return self._repo("employee_events", EmployeeInboundEventRepository)
+
+    @property
+    def employee_conversations(self) -> EmployeeConversationRepository:
+        return self._repo("employee_conversations", EmployeeConversationRepository)
+
+    @property
+    def employee_messages(self) -> EmployeeMessageRepository:
+        return self._repo("employee_messages", EmployeeMessageRepository)

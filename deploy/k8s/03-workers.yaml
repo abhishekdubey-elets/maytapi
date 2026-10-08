@@ -25,7 +25,7 @@ spec:
             - "-l"
             - "info"
             - "-Q"
-            - "default,webhooks,bulk,media,usage,email,agent"
+            - "default,webhooks,bulk,media,usage,email,agent,employee"
             - "--concurrency"
             - "8"
           envFrom:

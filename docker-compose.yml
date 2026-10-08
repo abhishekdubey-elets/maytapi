@@ -84,7 +84,7 @@ services:
   worker:
     build: { context: ./backend, dockerfile: Dockerfile, target: dev }
     <<: *backend-env
-    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info", "-Q", "default,webhooks,bulk,media,usage,email,agent"]
+    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info", "-Q", "default,webhooks,bulk,media,usage,email,agent,employee"]
     volumes: ["./backend:/app"]
     depends_on:
       redis: { condition: service_healthy }

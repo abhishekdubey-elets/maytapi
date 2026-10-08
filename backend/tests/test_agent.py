@@ -525,3 +525,34 @@ async def test_config_device_override_and_stats(client, agent_device) -> None:  
     tools = {t["name"]: t for t in (await client.get("/api/v1/agent/tools", headers=headers)).json()}
     assert tools["send_whatsapp_message"]["risk_level"] == "high_risk_write"
     assert tools["web_search"]["available"] is False
+
+
+async def test_read_document_finds_titles_loosely_and_focuses_on_a_topic(client, agent_device, queue, llm) -> None:  # type: ignore[no-untyped-def]
+    headers = agent_device["headers"]
+    body = (
+        b"Semester 7\n\n"
+        + b"Compiler design and networks. " * 600
+        + b"\n\nElective: Artificial Intelligence - search, ML."
+    )
+    await client.post(
+        "/api/v1/agent/knowledge/documents",
+        headers=headers,
+        data={"title": "B.Tech. CE&IT,CSIT and IT Syllabus  4th Year 2025-26 (1)"},
+        files={"file": ("syllabus.txt", body, "text/plain")},
+    )
+    assert await queue.drain() == ["ready"]
+
+    llm.queue(
+        reply(
+            "", call("read_document", title="B.Tech. CE&IT,CSIT and IT Syllabus.pdf", query="artificial intelligence")
+        ),
+        reply("ok"),
+    )
+    await client.post("/api/v1/agent/playground", headers=headers, json={"message": "AI syllabus?"})
+    observation = llm.calls[-1][0][-1].content
+    assert '"found": true' in observation and "Elective: Artificial Intelligence" in observation
+
+    llm.queue(reply("", call("read_document", title="Hostel rules")), reply("ok"))
+    await client.post("/api/v1/agent/playground", headers=headers, json={"message": "hostel rules?"})
+    observation = llm.calls[-1][0][-1].content
+    assert '"found": false' in observation and "Syllabus  4th Year" in observation

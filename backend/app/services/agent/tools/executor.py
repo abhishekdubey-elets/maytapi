@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import settings
+from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.domain.enums import EventType, ToolCallStatus, ToolRisk
 from app.infra.llm.base import ToolCallRequest
@@ -23,6 +24,13 @@ from app.services.agent.tools.registry import Toolset
 from app.services.agent.util import approval_code, stable_hash, truncate_json
 
 logger = get_logger("agent.tools")
+
+_APPROVAL_ALWAYS = {ToolRisk.HIGH_RISK_WRITE, ToolRisk.CRITICAL}
+
+
+def needs_approval(risk: ToolRisk, *, strict: bool = False) -> bool:
+    """High-risk and critical actions always stop for a human; under a strict policy every write does."""
+    return risk in _APPROVAL_ALWAYS or (strict and risk is ToolRisk.LOW_RISK_WRITE)
 
 
 @dataclass
@@ -65,6 +73,26 @@ class ToolExecutor:
                 metadata={"role": str(ctx.role)},
             )
             return outcome
+        if ctx.permissions is not None:
+            missing = sorted(tool.required_permissions - ctx.permissions)
+            if missing:
+                outcome = await self._record(
+                    ctx,
+                    tool.name,
+                    tool.risk_level,
+                    call.arguments,
+                    ToolCallStatus.DENIED,
+                    ToolResult(ok=False, error=f"You don't have permission for this ({', '.join(missing)})."),
+                )
+                ctx.uow.audit.record(
+                    action="agent.tool.denied",
+                    organization_id=ctx.org_id,
+                    actor_user_id=ctx.actor_user_id,
+                    target_type="agent_tool",
+                    target_id=tool.name,
+                    metadata={"missing_permissions": missing},
+                )
+                return outcome
         if call.raw_arguments is not None:
             return await self._record(
                 ctx,
@@ -96,7 +124,19 @@ class ToolExecutor:
                 ToolResult(ok=False, error=f"Invalid arguments - {exc}"),
             )
 
-        if tool.risk_level is ToolRisk.HIGH_RISK_WRITE:
+        try:
+            args = await tool.resolve(args, ctx)
+        except AppError as exc:
+            return await self._record(
+                ctx,
+                tool.name,
+                tool.risk_level,
+                call.arguments,
+                ToolCallStatus.INVALID,
+                ToolResult(ok=False, error=exc.message),
+            )
+
+        if needs_approval(tool.risk_level, strict=ctx.approve_all_writes):
             return await self._request_approval(tool, args, ctx)
         return await self.run_validated(tool, args, ctx)
 
@@ -110,6 +150,9 @@ class ToolExecutor:
         except TimeoutError:
             result = ToolResult(ok=False, error=f"The {tool.name} action timed out.")
             status = ToolCallStatus.TIMEOUT
+        except AppError as exc:  # domain rule from an existing service (e.g. "Cannot pause a completed job")
+            result = ToolResult(ok=False, error=exc.message)
+            status = ToolCallStatus.FAILED
         except Exception as exc:  # one tool failing must never crash the agent
             logger.exception("agent_tool_failed", tool=tool.name, error_type=type(exc).__name__)
             result = ToolResult(ok=False, error=f"The {tool.name} action is unavailable right now.")
@@ -136,6 +179,15 @@ class ToolExecutor:
             preview = await asyncio.wait_for(
                 tool.preview(args, ctx), timeout=tool.timeout_seconds or settings.agent_tool_timeout_seconds
             )
+        except AppError as exc:
+            return await self._record(
+                ctx,
+                tool.name,
+                tool.risk_level,
+                args_json,
+                ToolCallStatus.FAILED,
+                ToolResult(ok=False, error=exc.message),
+            )
         except Exception:
             logger.exception("agent_tool_preview_failed", tool=tool.name)
             return await self._record(
@@ -161,13 +213,17 @@ class ToolExecutor:
             contact_id=ctx.contact.id if ctx.contact else None,
             run_id=ctx.run_id,
             tool_call_id=outcome.tool_call.id if outcome.tool_call else None,
+            actor_user_id=ctx.actor_user_id,
+            employee_conversation_id=ctx.employee_conversation_id,
             requester_role=ctx.role,
             tool_name=tool.name,
             arguments=args_json,
             args_hash=stable_hash({"tool": tool.name, "args": args_json}),
             summary=preview.summary,
             code=approval_code(),
-            expires_at=datetime.now(UTC) + timedelta(minutes=settings.agent_approval_ttl_minutes),
+            # Critical actions get a short decision window.
+            expires_at=datetime.now(UTC)
+            + timedelta(minutes=10 if tool.risk_level is ToolRisk.CRITICAL else settings.agent_approval_ttl_minutes),
         )
         ctx.uow.agent_approvals.add(approval)
         await ctx.uow.flush()
@@ -207,6 +263,7 @@ class ToolExecutor:
             run_id=ctx.run_id,
             conversation_id=ctx.conversation_id,
             contact_id=ctx.contact.id if ctx.contact else None,
+            actor_user_id=ctx.actor_user_id,
             tool_name=name[:80],
             risk_level=str(risk),
             arguments=truncate_json(arguments),

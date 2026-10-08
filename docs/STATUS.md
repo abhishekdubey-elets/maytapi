@@ -118,3 +118,14 @@ Legend: ✅ done · 🚧 partial/in-progress · ⏳ not started
 - ✅ Tests: +33 (integration + unit); full suite 66/66 green against real Postgres + pgvector
 - ✅ Dashboard: AI Agent section (overview/config/playground, conversations timeline, runs, knowledge, tools, approvals)
 
+## Phase 12 — AI employee (WhatsApp Cloud API → operate the platform)
+- ✅ Phase 0 audit (`docs/AI_EMPLOYEE_AUDIT.md`)
+- ✅ Phase 1: Cloud API adapter + `GET/POST /webhooks/whatsapp`, signed/deduped/queued events, identity resolution,
+     secure one-time-code account linking, conversations, agent reply, delivery statuses
+- ✅ Phase 2–3: 18 whitelisted tools over existing services, permission-checked per call (same codes as REST routes),
+     domain errors surfaced, multi-step chains; shared runtime loop extracted from the customer agent (behaviour-preserving)
+- ✅ Phase 5: high-risk/critical approvals with WhatsApp Approve/Reject buttons, strict policy, permission re-check at approval
+- ✅ Dashboard: AI Employee page (settings, linking, tool whitelist); runs/approvals in existing AI Agent views
+- ✅ Migration `a4ecd171efe9` (additive) — up/down/`alembic check` verified; tests 87/87
+- ⏳ Phase 4 per-user long-term memory · Phase 6 voice/image/PDF · Phase 7 proactive notifications · Phase 8 scheduling
+
