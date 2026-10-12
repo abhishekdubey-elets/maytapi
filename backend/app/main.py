@@ -23,6 +23,7 @@ from app import __version__
 from app.api.internal import router as internal_router
 from app.api.v1.router import api_router
 from app.api.v1.routes import health
+from app.api.whatsapp_cloud import router as whatsapp_cloud_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import bind_context, clear_context, configure_logging, get_logger
@@ -109,6 +110,7 @@ def create_app() -> FastAPI:
     # --- Routes ---
     app.include_router(health.router)  # /health, /health/ready, /version at root
     app.include_router(internal_router)  # /internal/bridge/* (bridge → control plane)
+    app.include_router(whatsapp_cloud_router)  # /webhooks/whatsapp (Meta Cloud API → AI employee)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
 
     if settings.prometheus_enabled:

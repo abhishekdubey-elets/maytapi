@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -59,3 +59,23 @@ class Session(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     device: Mapped[Device] = relationship(back_populates="session")
+
+
+class DeviceContact(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """A WhatsApp contact as the linked phone knows it: the name saved in the phone's address book ("Brother") and
+    the person's own profile name. Only kept for devices that mirror their WhatsApp."""
+
+    __tablename__ = "device_contact"
+    __table_args__ = (UniqueConstraint("device_id", "jid", name="uq_device_contact_jid"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("organization.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("device.id", ondelete="CASCADE"), nullable=False
+    )
+    jid: Mapped[str] = mapped_column(String(64), nullable=False)
+    lid: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    saved_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    push_name: Mapped[str | None] = mapped_column(String(200), nullable=True)

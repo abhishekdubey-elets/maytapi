@@ -8,17 +8,51 @@ const MEDIA_NODES = {
   stickerMessage: 'sticker',
 };
 
+// Containers WhatsApp wraps real content in (disappearing, view-once, edited, captioned documents).
+const WRAPPERS = [
+  'ephemeralMessage',
+  'viewOnceMessage',
+  'viewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+  'documentWithCaptionMessage',
+  'editedMessage',
+];
+
+function toNumber(v) {
+  if (v == null) return null;
+  const n = typeof v === 'object' && typeof v.toNumber === 'function' ? v.toNumber() : Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function unwrap(message) {
+  let m = message || {};
+  for (let depth = 0; depth < 4; depth += 1) {
+    const key = WRAPPERS.find((k) => m[k]?.message);
+    if (!key) break;
+    m = m[key].message;
+  }
+  return m;
+}
+
+// Status stories are not conversations; never ingest them (they are other people's posts).
+export function isStatusBroadcast(jid) {
+  return typeof jid === 'string' && (jid === 'status@broadcast' || jid.endsWith('@newsletter'));
+}
+
 // Normalize an inbound Baileys message into the message.received `data` payload.
-// Returns { data, mediaNode } — mediaNode (if set) is the message node to download.
+// Returns { data, mediaNode } — mediaNode (if set) is the message node to download — or null when the
+// message carries no user content (key distribution, protocol/revoke, receipts…) and should be skipped.
 export function normalizeInbound(msg) {
-  const m = msg.message || {};
+  const m = unwrap(msg.message);
   const key = msg.key || {};
   const base = {
     wa_message_id: key.id,
     from: key.remoteJid,
     chat_jid: key.remoteJid,
     participant: key.participant || null,
-    timestamp: Number(msg.messageTimestamp) || null,
+    // Real phone-number JID of the sender when WhatsApp addresses them by a privacy ID (@lid).
+    sender_pn: key.senderPn || key.remoteJidAlt || key.participantPn || key.participantAlt || null,
+    timestamp: toNumber(msg.messageTimestamp),
     push_name: msg.pushName || null,
   };
 
@@ -81,7 +115,8 @@ export function normalizeInbound(msg) {
     }
   }
 
-  return { data: { ...base, type: 'text', text: '' }, mediaNode: null };
+  // Nothing a person wrote (senderKeyDistributionMessage, protocolMessage, messageContextInfo only, …).
+  return null;
 }
 
 // Build the Baileys content object for an outbound SendCommand. `mediaBuffer` is the fetched media (or null).

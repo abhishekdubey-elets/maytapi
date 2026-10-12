@@ -10,7 +10,10 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine + pgvector (AI agent embeddings). Same Alpine base as before, so existing
+    # data volumes keep working - see deploy/postgres/Dockerfile.
+    build: { context: ./deploy/postgres }
+    image: openmaytapi-postgres:16-pgvector
     environment:
       POSTGRES_USER: ${OPENMAYTAPI_POSTGRES_USER:-openmaytapi}
       POSTGRES_PASSWORD: ${OPENMAYTAPI_POSTGRES_PASSWORD:-openmaytapi}
@@ -81,7 +84,7 @@ services:
   worker:
     build: { context: ./backend, dockerfile: Dockerfile, target: dev }
     <<: *backend-env
-    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info", "-Q", "default,webhooks,bulk,media,usage,email"]
+    command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info", "-Q", "default,webhooks,bulk,media,usage,email,agent,employee"]
     volumes: ["./backend:/app"]
     depends_on:
       redis: { condition: service_healthy }

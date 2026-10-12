@@ -182,9 +182,7 @@ class MessageService:
     async def list_messages(self, org_id: uuid.UUID, **filters: object):
         return await self.uow.messages.paginate(org_id, **filters)  # type: ignore[arg-type]
 
-    async def list_conversations(
-        self, org_id: uuid.UUID, *, device_id: uuid.UUID | None = None
-    ) -> list[Message]:
+    async def list_conversations(self, org_id: uuid.UUID, *, device_id: uuid.UUID | None = None) -> list[Message]:
         return await self.uow.messages.list_conversations(org_id, device_id=device_id)
 
     async def list_groups(self, org_id: uuid.UUID, device_id: uuid.UUID) -> list[dict]:
@@ -262,9 +260,97 @@ class MessageService:
         await self.uow.commit()
 
     # ================================================================== inbound + status (event ingest)
+    async def ingest_phone_outbound(self, device: Device, data: dict) -> Message | None:
+        """Persist a message the owner sent from the phone itself (``message.sent_from_phone``).
+
+        Only for devices that opted in (``meta.sync_phone_messages``). Not billed, no webhooks, no agents.
+        """
+        if not (device.meta or {}).get("sync_phone_messages"):
+            return None
+        wa_id = data.get("wa_message_id")
+        if wa_id and await self.uow.messages.get_by_wa_id(device.id, wa_id) is not None:
+            return None  # already known (e.g. an API send)
+        payload = {k: v for k, v in data.items() if k in ("text", "caption", "chat_name") and v}
+        payload["origin"] = "phone"
+        if data.get("payload"):
+            payload.update(data["payload"])
+        message = Message(
+            organization_id=device.organization_id,
+            device_id=device.id,
+            wa_message_id=wa_id,
+            direction=MessageDirection.OUTBOUND,
+            type=MessageType(data.get("type", "text")),
+            chat_jid=data.get("chat_jid"),
+            from_jid=device.wa_jid,
+            to_jid=data.get("chat_jid"),
+            payload=payload,
+            status=MessageStatus.SENT,
+            timestamp=_parse_ts(data.get("timestamp")),
+        )
+        self.uow.messages.add(message)
+        await self.uow.flush()
+        return message
+
+    async def ingest_history(self, device: Device, items: list[dict]) -> int:
+        """Import WhatsApp's link-time history sync (``history.sync``) for devices that mirror their chats.
+
+        Rows keep their original time (``created_at`` = message time) so time-window searches work. Not billed,
+        no webhooks, and never handed to agents - this is a read-only mirror of past conversations.
+        """
+        if not (device.meta or {}).get("sync_phone_messages"):
+            return 0
+        items = [i for i in items if isinstance(i, dict) and i.get("chat_jid")][:1000]
+        known = await self.uow.messages.existing_wa_ids(
+            device.id, [str(i["wa_message_id"]) for i in items if i.get("wa_message_id")]
+        )
+        added = 0
+        for data in items:
+            wa_id = data.get("wa_message_id")
+            if wa_id in known:
+                continue
+            if wa_id:
+                known.add(wa_id)
+            from_me = bool(data.get("from_me"))
+            payload = {
+                k: v for k, v in data.items() if k in ("text", "caption", "push_name", "participant", "chat_name") and v
+            }
+            if data.get("payload"):
+                payload.update(data["payload"])
+            payload["origin"] = "history"
+            try:
+                msg_type = MessageType(data.get("type", "text"))
+            except ValueError:
+                msg_type = MessageType.TEXT
+            ts = _parse_ts(data.get("timestamp"))
+            message = Message(
+                organization_id=device.organization_id,
+                device_id=device.id,
+                wa_message_id=wa_id,
+                direction=MessageDirection.OUTBOUND if from_me else MessageDirection.INBOUND,
+                type=msg_type,
+                chat_jid=data["chat_jid"],
+                from_jid=device.wa_jid if from_me else (data.get("participant") or data["chat_jid"]),
+                to_jid=data["chat_jid"] if from_me else device.wa_jid,
+                payload=payload,
+                status=MessageStatus.SENT if from_me else MessageStatus.RECEIVED,
+                timestamp=ts,
+            )
+            if ts is not None:
+                message.created_at = ts
+            self.uow.messages.add(message)
+            added += 1
+        await self.uow.flush()
+        return added
+
     async def ingest_inbound(self, device: Device, data: dict) -> Message:
         """Persist an inbound message emitted by the bridge (``message.received``)."""
         msg_type = MessageType(data.get("type", "text"))
+        payload = dict(data.get("payload", {k: v for k, v in data.items() if k in ("text", "caption")}))
+        # Additive: keep the sender's display name and, in groups, the actual sender. The AI agent uses both;
+        # webhook consumers just see two extra optional fields.
+        for extra in ("push_name", "participant", "sender_pn"):
+            if data.get(extra):
+                payload.setdefault(extra, data[extra])
         message = Message(
             organization_id=device.organization_id,
             device_id=device.id,
@@ -274,7 +360,7 @@ class MessageService:
             chat_jid=data.get("chat_jid") or data.get("from"),
             from_jid=data.get("from"),
             to_jid=device.wa_jid,
-            payload=data.get("payload", {k: v for k, v in data.items() if k in ("text", "caption")}),
+            payload=payload,
             status=MessageStatus.RECEIVED,
             timestamp=_parse_ts(data.get("timestamp")),
         )

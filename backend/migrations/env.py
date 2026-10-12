@@ -25,6 +25,11 @@ config.set_main_option("sqlalchemy.url", settings.sqlalchemy_url)
 target_metadata = Base.metadata
 
 
+def include_object(obj: object, name: str | None, type_: str, reflected: bool, compare_to: object) -> bool:
+    """pgvector HNSW indexes are hand-written in migrations (not declared on models) - never autogenerate drops."""
+    return not (type_ == "index" and name is not None and name.endswith("_hnsw"))
+
+
 def run_migrations_offline() -> None:
     context.configure(
         url=settings.sqlalchemy_url,
@@ -33,6 +38,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
         compare_server_default=True,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -45,6 +51,7 @@ def do_run_migrations(connection: Connection) -> None:
         compare_type=True,
         compare_server_default=True,
         render_as_batch=False,
+        include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()

@@ -79,6 +79,24 @@ class WebhookService:
         return delivery
 
     # ------------------------------------------------------------------ fan-out
+    async def replay_delivery(self, delivery: WebhookDelivery) -> WebhookDelivery:
+        """Re-queue a delivery for immediate redelivery (resets attempts). Shared by the API and the AI employee."""
+        from datetime import UTC, datetime
+
+        from app.domain.enums import WebhookDeliveryStatus
+
+        delivery.status = WebhookDeliveryStatus.PENDING
+        delivery.attempt = 0
+        delivery.next_retry_at = datetime.now(UTC)
+        await self.uow.commit()
+        try:
+            from app.workers.tasks.webhooks import deliver_webhook
+
+            deliver_webhook.delay(str(delivery.id))
+        except Exception as exc:  # the periodic sweeper picks it up if the broker is unavailable
+            logger.warning("webhook_replay_enqueue_failed", delivery_id=str(delivery.id), error=str(exc))
+        return delivery
+
     async def record_event(
         self,
         *,

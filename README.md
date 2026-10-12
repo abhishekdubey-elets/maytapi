@@ -17,6 +17,13 @@ those devices through:
 - A **REST API** (`/sendMessage`, `/sendImage`, `/sendPoll`, …) authenticated with per-org **API keys**.
 - **Webhooks** for inbound messages, delivery/read receipts, presence, connection changes, and QR updates.
 - A **dashboard** for QR login, device health, message logs, analytics, usage, billing, and team management.
+- An **AI agent** that auto-replies on connected devices. It answers from the org's knowledge base, remembers
+  each contact, calls tools (including the org's own APIs), hands off to humans, and asks the team to approve
+  risky actions. OpenAI or Anthropic. See [`docs/AI_AGENT.md`](docs/AI_AGENT.md).
+- An **AI employee** your team talks to on WhatsApp (official Cloud API). It acts with each person's own
+  permissions over the platform's existing features (devices, messages, campaigns, webhooks, analytics, billing,
+  team) and asks for button approval before risky actions. See
+  [`docs/AI_EMPLOYEE_ARCHITECTURE.md`](docs/AI_EMPLOYEE_ARCHITECTURE.md).
 
 ## Architecture at a glance
 
@@ -94,6 +101,8 @@ This repository is being built in phases. Current state is tracked in [`docs/STA
 | 8 | SDKs (Python / JS / Go) | ⏳ |
 | 9 | Testing (unit / integration / load) | ⏳ |
 | 10 | Production hardening | ⏳ |
+| 11 | AI agent (LLM, tools, RAG, memory, approvals) | ✅ |
+| 12 | AI employee over WhatsApp Cloud API (phases 1–3, 5) | ✅ — memory, multimodal, proactive, scheduling next |
 
 ## License
 

@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from app.api.v1.routes import (
     admin,
+    agent,
     analytics,
     api_keys,
     audit,
@@ -17,6 +18,7 @@ from app.api.v1.routes import (
     billing,
     bulk,
     devices,
+    employee,
     media,
     messages,
     organizations,
@@ -40,3 +42,5 @@ api_router.include_router(billing.router)
 api_router.include_router(audit.router)
 api_router.include_router(admin.router)
 api_router.include_router(ws.router)
+api_router.include_router(agent.router)
+api_router.include_router(employee.router)

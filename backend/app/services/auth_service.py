@@ -231,9 +231,7 @@ class AuthService:
         user = await self.uow.users.get_by_email(email.strip().lower())
         if user is None:
             return None
-        token = create_purpose_token(
-            str(user.id), "password_reset", ttl_seconds=settings.password_reset_ttl_seconds
-        )
+        token = create_purpose_token(str(user.id), "password_reset", ttl_seconds=settings.password_reset_ttl_seconds)
         self.uow.notifications.enqueue(
             template="password_reset", user_id=user.id, context={"email": user.email, "token": token}
         )

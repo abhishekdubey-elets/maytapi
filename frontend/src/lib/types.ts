@@ -242,7 +242,6 @@ export interface CsvValidation {
 export interface MediaItem {
   id: string;
   message_id: string | null;
-  storage_key: string;
   mime_type: string;
   size_bytes: number;
   sha256: string | null;
@@ -251,7 +250,7 @@ export interface MediaItem {
   height: number | null;
   duration_ms: number | null;
   status: string;
-  created_at: string;
+  created_at: string | null;
 }
 
 export interface AuditLog {

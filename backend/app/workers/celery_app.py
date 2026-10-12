@@ -35,6 +35,8 @@ celery.conf.update(
         "media.*": {"queue": "media"},
         "usage.*": {"queue": "usage"},
         "email.*": {"queue": "email"},
+        "agent.*": {"queue": "agent"},
+        "employee.*": {"queue": "employee"},
     },
     beat_schedule={
         "sweep-due-webhooks": {
@@ -53,8 +55,17 @@ celery.conf.update(
             "task": "email.process_queue",
             "schedule": 15.0,
         },
+        "agent-expire-approvals": {
+            "task": "agent.expire_approvals",
+            "schedule": 60.0,
+        },
+        "agent-archive-inactive": {
+            "task": "agent.archive_inactive",
+            "schedule": 900.0,
+        },
     },
 )
+
 
 @worker_process_init.connect
 def _init_worker(**_: object) -> None:

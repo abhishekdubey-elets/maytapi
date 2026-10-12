@@ -18,6 +18,8 @@ import {
   Settings,
   ShieldAlert,
   MessageCircle,
+  Bot,
+  BriefcaseBusiness,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth';
@@ -27,6 +29,8 @@ const NAV = [
   { href: '/devices', label: 'Devices', icon: Smartphone },
   { href: '/messages', label: 'Messages', icon: MessageSquare },
   { href: '/bulk', label: 'Bulk', icon: Send },
+  { href: '/agent', label: 'AI Agent', icon: Bot },
+  { href: '/employee', label: 'AI Employee', icon: BriefcaseBusiness },
   { href: '/media', label: 'Media', icon: ImageIcon },
   { href: '/webhooks', label: 'Webhooks', icon: Webhook },
   { href: '/api-keys', label: 'API Keys', icon: KeyRound },

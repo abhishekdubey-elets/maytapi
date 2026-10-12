@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import orjson
 
+from app.channels.bridge_device import capture_inbound as capture_employee_inbound
 from app.core.logging import get_logger
 from app.db.uow import UnitOfWork
 from app.domain.enums import DeviceStatus, EventType
 from app.infra.bridge.schemas import BridgeEvent
 from app.infra.redis import publish
+from app.services.agent import jobs as agent_jobs
+from app.services.agent.inbound import agent_should_handle
 from app.services.device_service import DeviceService
 from app.services.message_service import MessageService
 from app.services.webhook_service import WebhookService
@@ -33,6 +36,8 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
 
     org_id = device.organization_id
     devices = DeviceService(uow)
+    agent_message_id: uuid.UUID | None = None
+    employee_event_id: uuid.UUID | None = None
     messages = MessageService(uow)
     webhooks = WebhookService(uow)
 
@@ -76,6 +81,24 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
             await webhooks.record_event(
                 organization_id=org_id, event_type=EventType.MEDIA_RECEIVED, device_id=device.id, data=payload
             )
+        employee_event = await capture_employee_inbound(uow, device, message)
+        if employee_event is not None:
+            employee_event_id = employee_event.id
+        elif await agent_should_handle(uow, device, message):
+            agent_message_id = message.id
+
+    elif event.type == "message.sent_from_phone":
+        await messages.ingest_phone_outbound(device, event.data)
+
+    elif event.type == "contacts.sync":
+        if (device.meta or {}).get("sync_phone_messages"):
+            rows = [c for c in (event.data.get("contacts") or []) if isinstance(c, dict)][:2000]
+            await uow.device_contacts.upsert_many(org_id, device.id, rows)
+
+    elif event.type == "history.sync":
+        added = await messages.ingest_history(device, list(event.data.get("messages") or []))
+        if added:
+            logger.info("history_imported", device_id=str(device.id), added=added)
 
     elif event.type == "message.status":
         message = await messages.apply_status(device, event.data)
@@ -100,6 +123,12 @@ async def handle_bridge_event(uow: UnitOfWork, event: BridgeEvent) -> None:
         )
 
     await uow.commit()
+
+    # After commit, so the worker can see the message. The agent never runs inside the bridge's request.
+    if agent_message_id is not None:
+        agent_jobs.enqueue("handle_inbound", message_id=str(agent_message_id))
+    if employee_event_id is not None:
+        agent_jobs.enqueue("employee.handle_inbound", event_id=str(employee_event_id))
 
 
 async def _realtime(org_id: object, payload: dict) -> None:

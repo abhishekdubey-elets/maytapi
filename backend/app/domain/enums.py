@@ -104,6 +104,9 @@ class EventType(StrEnum):
     CONNECTION_UPDATE = "connection.update"
     QR_UPDATED = "qr.updated"
     SESSION_EXPIRED = "session.expired"
+    AGENT_REPLY_SENT = "agent.reply_sent"
+    AGENT_HANDOFF = "agent.handoff"
+    AGENT_APPROVAL_REQUESTED = "agent.approval_requested"
 
 
 class SubscriptionStatus(StrEnum):
@@ -164,3 +167,78 @@ class PlanCode(StrEnum):
     DEVELOPER = "developer"
     BUSINESS = "business"
     ENTERPRISE = "enterprise"
+
+
+# ---------------------------------------------------------------------------- AI agent
+
+
+class AgentRunStatus(StrEnum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    AWAITING_APPROVAL = "awaiting_approval"
+    LIMIT_REACHED = "limit_reached"
+    FAILED = "failed"
+
+
+class AgentRunSource(StrEnum):
+    WHATSAPP = "whatsapp"
+    PLAYGROUND = "playground"
+    EMPLOYEE = "employee"
+
+
+class ToolRisk(StrEnum):
+    READ_ONLY = "read_only"
+    LOW_RISK_WRITE = "low_risk_write"
+    HIGH_RISK_WRITE = "high_risk_write"
+    CRITICAL = "critical"  # destructive / irreversible: always approval, shorter expiry
+
+
+class ToolCallStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    INVALID = "invalid"
+    DENIED = "denied"
+    APPROVAL_REQUIRED = "approval_required"
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    EXECUTED = "executed"
+    FAILED = "failed"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+
+
+class ContactRole(StrEnum):
+    """Role of the WhatsApp counterpart in a chat with an org's device."""
+
+    CUSTOMER = "customer"  # the org's end customer (default)
+    OPERATOR = "operator"  # org staff number listed in the agent config (can approve / use operator tools)
+    EMPLOYEE = "employee"  # a linked OpenMaytapi user talking to the AI employee (acts with their RBAC permissions)
+
+
+class AgentConversationStatus(StrEnum):
+    ACTIVE = "active"
+    ARCHIVED = "archived"
+
+
+class KnowledgeDocumentStatus(StrEnum):
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
+
+
+class EmployeeEventStatus(StrEnum):
+    QUEUED = "queued"
+    PROCESSING = "processing"
+    PROCESSED = "processed"
+    IGNORED = "ignored"
+    FAILED = "failed"
+
+
+class EmployeeIdentityStatus(StrEnum):
+    ACTIVE = "active"
+    REVOKED = "revoked"

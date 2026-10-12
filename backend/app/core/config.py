@@ -119,6 +119,80 @@ class Settings(BaseSettings):
     # deliberate brake: a bulk job that hits the cap defers to the next day instead of pushing on.
     bulk_daily_cap_per_device: int = 250
 
+    # --- AI agent: LLM ---
+    # Provider-agnostic: the agent runtime only talks to app.infra.llm.base.LLMProvider.
+    llm_provider: Literal["openai", "anthropic", "mock"] = "openai"
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5-mini"
+    openai_base_url: str | None = None
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-sonnet-5-5"
+    llm_max_output_tokens: int = 1024
+    # Reasoning models (gpt-5*, o-series) spend hidden reasoning tokens from the same output budget; without
+    # headroom the visible answer comes back empty. Extra budget + effort apply only to those models.
+    llm_reasoning_effort: Literal["minimal", "low", "medium", "high"] = "low"
+    llm_reasoning_extra_tokens: int = 6000
+    # Default timezone for "today"/"yesterday" in AI employee answers (IANA name, e.g. Asia/Kolkata).
+    employee_default_timezone: str = "Asia/Kolkata"
+    # Number-bound invites (Add number) stay valid longer than self-link codes.
+    employee_invite_ttl_hours: int = 24
+    llm_timeout_seconds: float = 60.0
+    llm_max_retries: int = 3
+    # JSON {"model": {"input": usd_per_1M, "output": usd_per_1M}} merged over built-in estimates.
+    llm_pricing_json: str = ""
+
+    # --- AI agent: embeddings / RAG / memory ---
+    embedding_provider: Literal["openai", "mock"] = "openai"
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int = 1536  # must match the vector(1536) columns in the agent migration
+    rag_chunk_size: int = 1200
+    rag_chunk_overlap: int = 200
+    rag_top_k: int = 5
+    rag_min_similarity: float = 0.25
+    rag_auto_context_min_similarity: float = 0.45
+    knowledge_max_upload_bytes: int = 20_000_000
+    memory_top_k: int = 5
+    memory_min_similarity: float = 0.30
+
+    # --- AI agent: runtime guardrails ---
+    agent_max_steps: int = 6
+    agent_max_tool_calls: int = 8
+    agent_max_calls_per_tool: int = 3
+    agent_max_context_tokens: int = 12_000
+    agent_max_execution_seconds: float = 90.0
+    agent_tool_timeout_seconds: float = 15.0
+    agent_max_run_cost_usd: float = 0.50
+    agent_org_daily_token_limit: int = 2_000_000
+    agent_contact_rate_limit_per_min: int = 10
+    agent_approval_ttl_minutes: int = 60
+    agent_recent_message_window: int = 20
+    agent_summary_trigger_messages: int = 30
+    agent_conversation_inactivity_hours: int = 12
+    # A human operator replying in a chat (dashboard/API/phone) pauses the agent in that chat this long.
+    agent_human_takeover_minutes: int = 30
+
+    # --- AI agent: tools ---
+    web_search_provider: Literal["none", "tavily"] = "none"
+    tavily_api_key: str = ""
+    # Org-defined HTTP tools may never target private/loopback networks unless explicitly allowed (dev only).
+    agent_http_tools_allow_private_networks: bool = False
+
+    # --- AI employee: Meta WhatsApp Cloud API channel (the org staff's interface to the platform) ---
+    # One official WhatsApp Business number for the whole deployment; staff link their own WhatsApp to their
+    # OpenMaytapi account and the agent acts with that user's permissions.
+    whatsapp_cloud_access_token: str = ""
+    whatsapp_cloud_phone_number_id: str = ""
+    whatsapp_cloud_verify_token: str = ""
+    whatsapp_cloud_app_secret: str = ""
+    whatsapp_cloud_api_version: str = "v25.0"
+    whatsapp_cloud_api_base_url: str = "https://graph.facebook.com"
+    # Display number in E.164 digits, used to build the wa.me deep link shown when linking an account.
+    whatsapp_cloud_display_number: str = ""
+    employee_link_code_ttl_minutes: int = 10
+    employee_link_attempts_per_hour: int = 5
+    employee_unlinked_reply_cooldown_minutes: int = 10
+    employee_rate_limit_per_min: int = 20
+
     # ------------------------------------------------------------------ validators
     @field_validator("cors_origins", "trusted_hosts", mode="before")
     @classmethod
@@ -138,6 +212,15 @@ class Settings(BaseSettings):
         if len(raw) != 32:
             raise ValueError("encryption_key must decode to exactly 32 bytes")
         return v
+
+    @model_validator(mode="after")
+    def _ai_production_guards(self) -> Settings:
+        if self.env == "production":
+            if self.llm_provider == "mock" or self.embedding_provider == "mock":
+                raise ValueError("Mock LLM/embedding providers are not allowed in production")
+            if self.agent_http_tools_allow_private_networks:
+                raise ValueError("agent_http_tools_allow_private_networks must be false in production")
+        return self
 
     @model_validator(mode="after")
     def _assemble_database_url(self) -> Settings:

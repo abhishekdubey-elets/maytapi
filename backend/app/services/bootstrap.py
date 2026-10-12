@@ -85,6 +85,11 @@ async def ensure_system_roles(uow: UnitOfWork) -> dict[str, Role]:
             role = Role(name=role_name.value, is_system=True, organization_id=None)
             role.permissions = [perms[c] for c in permissions_for_role(role_name) if c in perms]
             uow.roles.add(role)
+        else:
+            # Additive top-up: permissions introduced after the role was first seeded (e.g. agent:*) are
+            # granted on the next bootstrap. Never revokes, so manual grants on system roles survive.
+            have = {p.code for p in role.permissions}
+            role.permissions.extend(perms[c] for c in permissions_for_role(role_name) if c in perms and c not in have)
         roles[role_name.value] = role
     await uow.flush()
     return roles

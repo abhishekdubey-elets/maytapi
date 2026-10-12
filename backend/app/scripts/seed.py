@@ -34,18 +34,14 @@ FULL_EMAIL = "demo@openmaytapi.com"
 FULL_PASSWORD = "ChangeMe!123"
 
 
-async def _create_account(
-    *, email: str, password: str, full_name: str, org_name: str, plan_code: str | None
-) -> None:
+async def _create_account(*, email: str, password: str, full_name: str, org_name: str, plan_code: str | None) -> None:
     """Create a verified superadmin account; optionally pin its org to a specific plan."""
     async with UnitOfWork() as uow:
         if await uow.users.email_exists(email):
             logger.info("account_exists", email=email)
             return
 
-        await AuthService(uow).register(
-            email=email, password=password, full_name=full_name, organization_name=org_name
-        )
+        await AuthService(uow).register(email=email, password=password, full_name=full_name, organization_name=org_name)
         user = await uow.users.get_by_email(email)
         assert user is not None
         user.is_email_verified = True

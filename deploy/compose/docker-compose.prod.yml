@@ -13,7 +13,9 @@ x-restart: &restart
 
 services:
   postgres:
-    image: postgres:16-alpine
+    # postgres:16-alpine + pgvector, required by the AI agent. Managed Postgres works too if it offers `vector`.
+    build: { context: ../postgres }
+    image: openmaytapi-postgres:16-pgvector
     <<: *restart
     environment:
       POSTGRES_USER: ${OPENMAYTAPI_POSTGRES_USER}
@@ -76,7 +78,7 @@ services:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }
     command: ["celery", "-A", "app.workers.celery_app.celery", "worker", "-l", "info",
-              "-Q", "default,webhooks,bulk,media,usage,email", "--concurrency", "8"]
+              "-Q", "default,webhooks,bulk,media,usage,email,agent,employee", "--concurrency", "8"]
     deploy:
       resources:
         limits: { memory: 1G }
